@@ -1,0 +1,5 @@
+name: Thermal scale ×1.2
+description: §11.6 – wrong scale factor 1.2 on D2's thermal sensor
+duration_s: 1200
+faults:
+  - {drone_id: D2, sensor: thermal, type: scale, t_start: 200, params: {factor: 1.2}}

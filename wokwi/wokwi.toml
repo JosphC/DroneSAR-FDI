@@ -1,0 +1,17 @@
+# Wokwi for VS Code: firmware built with `python -m wokwi.build`, chips with `python -m wokwi.build --chips` (see wokwi/README.md)
+[wokwi]
+version = 1
+firmware = 'build/sketch.ino.bin'
+elf = 'build/sketch.ino.elf'
+
+[[chip]]
+name = 'sar-gps'
+binary = 'chips/sar-gps.chip.wasm'
+
+[[chip]]
+name = 'sar-baro'
+binary = 'chips/sar-baro.chip.wasm'
+
+[[chip]]
+name = 'sar-thermal'
+binary = 'chips/sar-thermal.chip.wasm'

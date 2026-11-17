@@ -1,0 +1,5 @@
+name: Baro stuck
+description: §11.5 – frozen barometer, on D1
+duration_s: 1200
+faults:
+  - {drone_id: D1, sensor: baro, type: stuck, t_start: 200}

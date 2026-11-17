@@ -1,0 +1,8 @@
+name: Intermittent fault
+description: §11.10 – 5 m baro bias that appears for 20 s / disappears for 6 s (< 10 s hysteresis), on D4
+duration_s: 1200
+faults:
+  - {drone_id: D4, sensor: baro, type: bias, t_start: 200, duration: 20, params: {offset: 5}}
+  - {drone_id: D4, sensor: baro, type: bias, t_start: 226, duration: 20, params: {offset: 5}}
+  - {drone_id: D4, sensor: baro, type: bias, t_start: 252, duration: 20, params: {offset: 5}}
+  - {drone_id: D4, sensor: baro, type: bias, t_start: 278, duration: 20, params: {offset: 5}}

@@ -1,0 +1,6 @@
+name: GPS + baro on the same drone
+description: §11.9 – two critical faults on D2 ⇒ withdrawal and reallocation
+duration_s: 1200
+faults:
+  - {drone_id: D2, sensor: gps, type: bias, t_start: 200, params: {offset: 15}}
+  - {drone_id: D2, sensor: baro, type: bias, t_start: 230, params: {offset: 5}}

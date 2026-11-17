@@ -1,0 +1,5 @@
+name: GPS jump 50 m + recovery
+description: §11.3 – 50 m GPS jump (multipath) for 30 s, then recovery, on D3
+duration_s: 1200
+faults:
+  - {drone_id: D3, sensor: gps, type: jump, t_start: 200, duration: 30, params: {offset: 50}}

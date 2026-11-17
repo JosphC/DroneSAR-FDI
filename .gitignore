@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+logs/
+results/runs/
+wokwi/build/
+wokwi/chips/*.wasm
+*.vcd

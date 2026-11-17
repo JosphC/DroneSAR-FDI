@@ -1,0 +1,972 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FDI-SAR Operator Panel</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=B612:ital,wght@0,400;0,700;1,400&family=B612+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  /* The visual system (D-88): aeronautical chart + cockpit warning panel.
+     B612 = Airbus's cockpit display font, everywhere; B612 Mono only in raw data streams (packets, logs).
+     Color: cool chart paper, navy ink; rescue orange only for victims/heat;
+     green/yellow/red only for states. Small corners (3 px), 1 px lines, 4 px rhythm. */
+  :root {
+    --paper: #eef1ee; --panel: #ffffff; --well: #f6f8f6;
+    --ink: #13212e; --ink-2: #4a5866; --ink-3: #7d8994;
+    --rule: #c5cdc8; --rule-2: #e2e7e3;
+    --chart: #2f5d8a; --chart-2: rgba(47,93,138,.16); --chart-3: rgba(47,93,138,.30);
+    --sar: #d9480f; --sar-2: rgba(217,72,15,.22);
+    --ok: #23774a; --warn: #a86a00; --bad: #b42318;
+    --ok-bg: #dcefe3; --warn-bg: #f8ebc8; --bad-bg: #f9dcd8; --off-bg: #e7ebe8;
+    --esp: #5b4a9e; --teal: #23756f;
+    --cell: #f7f9f7; --swath: rgba(47,93,138,.07);
+    --sans: "B612", "Segoe UI", system-ui, sans-serif; --mono: "B612 Mono", Consolas, ui-monospace, monospace;
+    --w-side: 500px; --h-bottom: 300px;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --paper: #0d151d; --panel: #131d27; --well: #18232f;
+      --ink: #dde4ea; --ink-2: #9aa7b3; --ink-3: #6c7a87;
+      --rule: #2b3846; --rule-2: #1f2a36;
+      --chart: #7ea7d1; --chart-2: rgba(126,167,209,.16); --chart-3: rgba(126,167,209,.30);
+      --sar: #ff7d3b; --sar-2: rgba(255,125,59,.26);
+      --ok: #5cc28a; --warn: #e2ad45; --bad: #f2705f;
+      --ok-bg: #173a29; --warn-bg: #3d3014; --bad-bg: #44201d; --off-bg: #1f2a36;
+      --esp: #a99be6; --teal: #5cbcb3;
+      --cell: #16212c; --swath: rgba(126,167,209,.08);
+      color-scheme: dark;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 13px/1.4 var(--sans);
+         display: flex; flex-direction: column; overflow: hidden; -webkit-font-smoothing: antialiased; }
+  a { color: var(--chart); }
+  .num, td.num { font-variant-numeric: tabular-nums; }
+
+  /* ================= header: row 1 = mission state, row 2 = controls ================= */
+  header { background: var(--panel); border-bottom: 1px solid var(--rule); }
+  .bar1 { display: flex; align-items: stretch; min-height: 52px; }
+  .ident { display: flex; flex-direction: column; justify-content: center; padding: 0 20px 0 16px; border-right: 1px solid var(--rule); white-space: nowrap; }
+  .ident h1 { margin: 0; font-size: 16px; font-weight: 700; letter-spacing: .01em; }
+  .ident span { font-size: 11.5px; color: var(--ink-2); }
+  .readouts { display: flex; flex: 1; min-width: 0; overflow-x: auto; }
+  .ro { display: flex; flex-direction: column; justify-content: center; gap: 1px; padding: 0 18px; border-right: 1px solid var(--rule-2); min-width: 118px; position: relative; white-space: nowrap; }
+  .ro .k { font-size: 11px; color: var(--ink-2); }
+  .ro .v { font: 700 18px/1.15 var(--sans); font-variant-numeric: tabular-nums; }
+  .ro .v.txt { font: 700 15px/1.25 var(--sans); }
+  .ro .v small { font: 400 11px var(--sans); color: var(--ink-2); margin-left: 3px; }
+  .ro .gauge { position: absolute; left: 18px; right: 18px; bottom: 6px; height: 2px; background: var(--rule-2); }
+  .ro .gauge b { display: block; height: 100%; width: 0; background: var(--chart); transition: width .4s; }
+  .ro.state::before { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px; background: var(--ink-3); }
+  .ro.state.on::before { background: var(--ok); } .ro.state.warn::before { background: var(--warn); } .ro.state.bad::before { background: var(--bad); }
+  .ro.state.bad .v { color: var(--bad); }
+  .bar2 { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 6px 16px; border-top: 1px solid var(--rule-2); background: var(--well); }
+  .ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
+  .ctl label { flex: 0 0 auto; flex-direction: row; align-items: center; gap: 6px; font-size: 12px; color: var(--ink-2); }
+  .ctl select { max-width: 210px; }
+  .ctl .btns { display: flex; gap: 6px; margin-left: 4px; }
+  .bar2 .sp { flex: 1; }
+  #msg { font-size: 12px; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; max-width: 46%; }
+  #msg.bad { color: var(--bad); }
+
+  /* ================= workspace ================= */
+  #ws { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 10px; }
+  #top { flex: 1; min-height: 0; display: flex; }
+  .zone { background: var(--panel); border: 1px solid var(--rule); border-radius: 3px; display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; }
+  #z-map { flex: 1 1 0; min-width: 300px; }
+  #z-side { flex: 0 0 var(--w-side); overflow-y: auto; }
+  #z-side > .zb { flex: 1 0 230px; }   /* the tabs stay usable with the data drawer open: the panel scrolls */
+  #z-bottom { flex: 0 0 var(--h-bottom); }
+  #ws.closed #z-bottom { flex: 0 0 auto; }
+  #ws.closed #z-bottom .zb, #ws.closed #sp-bottom { display: none; }
+  #ws.closed #sp-bottom-gap { display: block; }
+  #sp-bottom-gap { display: none; flex: 0 0 10px; }
+  .zh { display: flex; align-items: center; gap: 10px; padding: 0 10px 0 14px; border-bottom: 1px solid var(--rule); min-height: 40px; }
+  #ws.closed #z-bottom .zh { border-bottom: 0; }
+  .zh > * { flex-shrink: 0; }
+  .zh h2 { font-size: 14px; font-weight: 700; margin: 0; white-space: nowrap; }
+  .zh .sub { font-size: 12px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex-shrink: 1; min-width: 0; }
+  .zh .sp { flex: 1; }
+  .zb { flex: 1; min-height: 0; position: relative; }
+  .split { flex: 0 0 10px; position: relative; touch-action: none; }
+  .split::after { content: ""; position: absolute; background: var(--rule); }
+  .split.v { cursor: col-resize; } .split.v::after { left: 4px; top: 50%; height: 28px; margin-top: -14px; width: 2px; }
+  .split.h { cursor: row-resize; } .split.h::after { top: 4px; left: 50%; width: 28px; margin-left: -14px; height: 2px; }
+  .split:hover::after, .split:focus-visible::after, body.dragging .split.active::after { background: var(--chart); }
+  .split:focus-visible { outline: none; }
+  body.dragging { user-select: none; }
+
+  /* ================= map (search grid) ================= */
+  #mapbox { position: absolute; inset: 10px; }
+  #map { position: absolute; }
+  #map.adding { cursor: crosshair; }
+  #tip { position: absolute; pointer-events: none; background: var(--ink); color: var(--panel); padding: 6px 9px;
+         border-radius: 3px; font-size: 12px; max-width: 280px; display: none; z-index: 2; }
+  .mapfoot { display: flex; align-items: center; gap: 4px 16px; flex-wrap: wrap; padding: 6px 14px; border-top: 1px solid var(--rule); font-size: 11.5px; color: var(--ink-2); }
+  .mapfoot .key { display: inline-flex; align-items: center; gap: 6px; }
+  .mapfoot svg { display: block; }
+  .mapfoot .sp { flex: 1; }
+  kbd { font: 11px var(--mono); padding: 0 4px; border: 1px solid var(--rule); border-bottom-width: 2px; border-radius: 3px; background: var(--well); color: var(--ink); }
+
+  /* ================= drone panel ================= */
+  #side-top { padding: 4px 10px 8px; border-bottom: 1px solid var(--rule); overflow: auto; max-height: 45%; flex: 0 0 auto; }
+  #fault { padding: 10px 12px; border-bottom: 1px solid var(--rule); flex: 0 0 auto; background: var(--well); }
+  #fault h3 { font-size: 13px; font-weight: 700; margin: 0 0 8px; }
+  .tabs { display: flex; gap: 0; min-width: 0; overflow-x: auto; }
+  .tabs button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; padding: 10px 12px 8px; color: var(--ink-2); font-size: 12.5px; }
+  .tabs button:hover { color: var(--ink); }
+  .tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--ink); font-weight: 700; }
+  .tabs .n { font: 400 11.5px var(--sans); color: var(--ink-2); margin-left: 2px; }
+  #side-tabs-bar { border-bottom: 1px solid var(--rule); padding: 0 6px; flex: 0 0 auto; }
+  .pane { position: absolute; inset: 0; padding: 10px 14px; display: none; overflow: auto; }
+  .pane.active { display: flex; flex-direction: column; gap: 10px; }
+  .chart { display: flex; flex-direction: column; flex: 1 0 120px; min-height: 120px; }
+  .chart-h { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 4px; }
+  .chart h3 { font-size: 12.5px; font-weight: 700; margin: 0; }
+  .chart .lg { font-size: 11px; color: var(--ink-2); display: flex; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
+  .chart .lg i { display: inline-block; width: 12px; height: 0; border-top: 2px solid; vertical-align: 3px; margin-right: 4px; }
+  .chart canvas { flex: 1; min-height: 90px; width: 100%; }
+
+  /* ================= forms ================= */
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: end; margin-bottom: 8px; }
+  .row:last-child { margin-bottom: 0; }
+  label { display: flex; flex-direction: column; font-size: 11.5px; color: var(--ink-2); gap: 4px; flex: 1 1 100px; min-width: 0; }
+  select, input { font: 12.5px var(--sans); height: 28px; padding: 0 8px; border: 1px solid var(--rule); border-radius: 3px; background: var(--panel); color: var(--ink); min-width: 0; }
+  input[type=checkbox] { height: auto; padding: 0; accent-color: var(--ink); width: 14px; height: 14px; }
+  select:hover, input:hover { border-color: var(--ink-3); }
+  button { font: 700 12.5px var(--sans); height: 28px; padding: 0 12px; border-radius: 3px; border: 1px solid var(--rule); background: var(--panel); color: var(--ink); cursor: pointer; white-space: nowrap; }
+  button:hover { border-color: var(--ink-3); }
+  button:focus-visible, select:focus-visible, input:focus-visible, a:focus-visible, summary:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--chart); outline-offset: 1px; }
+  button.primary { background: var(--ink); color: var(--panel); border-color: var(--ink); }
+  button.go { background: var(--ok); color: #fff; border-color: var(--ok); }
+  button.danger { background: var(--bad); color: #fff; border-color: var(--bad); }
+  button.on { background: var(--sar); color: #fff; border-color: var(--sar); }
+  button.ghost { border-color: transparent; background: none; color: var(--ink-2); font-weight: 400; }
+  button.ghost:hover { color: var(--ink); border-color: var(--rule); }
+  button:disabled { opacity: .4; cursor: default; }
+  .hint { color: var(--ink-2); font-size: 11.5px; margin: 6px 0 0; }
+
+  /* ================= tables and warning lamps ================= */
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  th, td { text-align: left; padding: 5px 6px; border-bottom: 1px solid var(--rule-2); vertical-align: middle; white-space: nowrap; }
+  th { color: var(--ink-2); font-weight: 400; font-size: 11.5px; position: sticky; top: 0; background: var(--panel); z-index: 1; border-bottom-color: var(--rule); }
+  td.num { text-align: right; }
+  tr.pick { cursor: pointer; } tr.pick:hover td { background: var(--well); }
+  tr.pick.sel td { background: var(--chart-2); } tr.pick.sel td:first-child { box-shadow: inset 3px 0 var(--ink); }
+  td.id { font: 700 13px var(--sans); }
+  td.id small { font: 400 11px var(--sans); color: var(--bad); margin-left: 4px; }
+  .ann { display: inline-flex; gap: 2px; }
+  .lamp { display: inline-block; width: 40px; padding: 2px 0 1px; text-align: center; font: 700 10.5px var(--sans); letter-spacing: .02em; border: 1px solid transparent; }
+  .lamp:first-child { border-radius: 2px 0 0 2px; } .lamp:last-child { border-radius: 0 2px 2px 0; }
+  .s-OK { background: var(--ok-bg); color: var(--ok); }
+  .s-SUSPECT, .s-RECOVERING { background: var(--warn-bg); color: var(--warn); border-color: var(--warn); }
+  .s-FAULTY { background: var(--bad); color: #fff; }
+  .s-x { background: var(--off-bg); color: var(--ink-3); }
+  .chip { display: inline-block; min-width: 20px; padding: 1px 5px; border-radius: 2px; font: 700 10.5px var(--sans); text-align: center; }
+  .hot { color: var(--sar); font-weight: 700; }
+  .real { color: var(--bad); font-size: 11px; margin-top: 2px; }
+
+  /* ================= victims and events ================= */
+  .victim { display: grid; grid-template-columns: 18px 1fr auto; gap: 10px; padding: 8px 4px; border-bottom: 1px solid var(--rule-2); }
+  .victim:last-child { border-bottom: 0; }
+  .victim .star { font-size: 15px; line-height: 1.2; }
+  .victim .title { font-weight: 700; }
+  .victim .title small { font: 400 11.5px var(--sans); color: var(--ink-2); margin-left: 4px; }
+  .victim .text { font-size: 12px; color: var(--ink-2); margin-top: 2px; }
+  .victim.sel { background: var(--chart-2); }
+  .victim button { height: 24px; padding: 0 8px; align-self: start; font-weight: 400; }
+  .st-gasita { color: var(--ok); } .st-verificare { color: var(--sar); } .st-ratata { color: var(--bad); }
+  .st-ignorata { color: var(--esp); } .st-respinsa { color: var(--bad); } .st-nevazuta { color: var(--ink-3); }
+  #events { font-size: 12.5px; }
+  #events div { display: grid; grid-template-columns: 56px 1fr; padding: 5px 0 5px 10px; border-bottom: 1px solid var(--rule-2); border-left: 3px solid transparent; }
+  .t { color: var(--ink-3); font-variant-numeric: tabular-nums; font-size: 11.5px; }
+  .k-operator { border-left-color: var(--chart) !important; } .k-fdi-faulty { border-left-color: var(--bad) !important; color: var(--bad); }
+  .k-fdi-suspect { border-left-color: var(--warn) !important; } .k-fdi-ok { border-left-color: var(--ok) !important; }
+  .k-victim-gasita { border-left-color: var(--ok) !important; } .k-victim-ratata { border-left-color: var(--bad) !important; color: var(--bad); }
+  details.how { border-top: 1px solid var(--rule-2); padding-top: 8px; }
+  details.how summary { cursor: pointer; font-weight: 700; font-size: 12.5px; }
+  details.how ol { padding-left: 18px; margin: 6px 0; font-size: 12.5px; } details.how li { margin-bottom: 4px; }
+
+  /* ================= data drawer ================= */
+  .toolbar { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
+  .toolbar input[type=search] { width: 220px; }
+  .cat { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 8px; border: 1px solid var(--rule); border-radius: 3px;
+         font-size: 11.5px; cursor: pointer; user-select: none; color: var(--ink-3); }
+  .cat.on { color: var(--ink); border-color: var(--ink-3); background: var(--well); }
+  .cat .rate { font-variant-numeric: tabular-nums; color: var(--ink-2); }
+  .feed { flex: 1; min-height: 80px; overflow: auto; font: 11.5px/1.55 var(--mono); border: 1px solid var(--rule); border-radius: 3px; background: var(--well); }
+  .pk { display: grid; grid-template-columns: 96px 92px 140px 210px 1fr 54px; gap: 8px; padding: 2px 8px; border-bottom: 1px solid var(--rule-2); cursor: pointer; }
+  .pk:hover { background: var(--panel); }
+  .pk.head { cursor: default; font: 11px var(--sans); color: var(--ink-2); border: 0; background: none; }
+  .pk .sz { text-align: right; color: var(--ink-2); }
+  .pk .dir, .pk .tp { color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pk .sm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pk pre { grid-column: 1 / -1; margin: 4px 0 6px; padding: 8px; background: var(--panel); border: 1px solid var(--rule-2); border-radius: 3px; white-space: pre-wrap; word-break: break-all; cursor: text; }
+  .c-telemetry { color: var(--chart); } .c-cmd { color: var(--sar); } .c-status { color: var(--teal); } .c-fdi { color: var(--bad); }
+  .c-plan { color: var(--esp); } .c-operator { color: var(--warn); } .c-truth { color: var(--ink-3); } .c-bus { color: var(--teal); }
+  .ln { padding: 1px 8px; white-space: pre-wrap; word-break: break-word; }
+  .ln .src { display: inline-block; width: 86px; color: var(--ink-2); }
+  .lv-warning { color: var(--warn); } .lv-error { color: var(--bad); font-weight: 700; }
+
+  /* ================= narrow screen ================= */
+  @media (max-width: 1000px) {
+    body { overflow: auto; height: auto; }
+    .bar1 { flex-direction: column; }
+    .ident { border-right: 0; border-bottom: 1px solid var(--rule-2); padding: 8px 16px; }
+    .readouts { flex-wrap: wrap; }
+    .ro { min-width: 50%; padding: 8px 16px; border-bottom: 1px solid var(--rule-2); }
+    #msg { max-width: 100%; }
+    #ws { flex: none; }
+    #top { flex-direction: column; gap: 10px; }
+    .split { display: none !important; }
+    #z-map { flex: none; height: min(96vw, 80vh); min-width: 0; }
+    #z-side { flex: none; height: 90vh; }
+    #side-top { max-height: none; }
+    #z-bottom { flex: none; height: auto; margin-top: 10px; }
+    #ws:not(.closed) #z-bottom .zb { min-height: 60vh; }
+    .zh { flex-wrap: wrap; }
+    #z-map .zh .sub { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="bar1">
+    <div class="ident"><h1>FDI-SAR</h1><span>Operator panel</span></div>
+    <div class="readouts" aria-live="off">
+      <div class="ro state" id="ro-sim"><span class="k" id="p-sim-k">Simulation</span><span class="v txt" id="p-sim">stopped</span></div>
+      <div class="ro"><span class="k">Mission time</span><span class="v" id="p-t">–</span></div>
+      <div class="ro"><span class="k">Area searched</span><span class="v" id="p-cov">–</span><span class="gauge"><b id="p-cov-bar"></b></span></div>
+      <div class="ro"><span class="k">Victims found</span><span class="v" id="p-vic">–</span><span class="gauge"><b id="p-vic-bar" style="background:var(--ok)"></b></span></div>
+      <div class="ro"><span class="k">MQTT traffic</span><span class="v"><span id="p-rate">–</span><small>msgs/s</small></span></div>
+      <div class="ro state" id="ro-broker"><span class="k" id="p-broker-k">Broker</span><span class="v txt" id="p-broker">…</span></div>
+    </div>
+  </div>
+  <div class="bar2">
+    <div class="ctl">
+      <label title="local = Mosquitto in Docker; public = the broker the board on wokwi.com connects to">Broker <select id="s-broker">
+        <option value="local">local (Docker)</option><option value="public">public (Wokwi board)</option></select></label>
+      <label>Drones <select id="s-n"></select></label>
+      <label>Speed <select id="s-speed"></select></label>
+      <label>Scenario <select id="s-scen"><option value="">no scheduled faults</option></select></label>
+      <label title="Without FDI, the control tower blindly trusts the sensors (the comparison baseline)"><input type="checkbox" id="s-fdi" checked> Fault detection (FDI)</label>
+      <span class="btns"><button class="go" id="b-start">Start simulation</button>
+      <button id="b-stop">Stop</button>
+      <button id="b-broker" style="display:none">Start broker</button></span>
+    </div>
+    <span class="sp"></span>
+    <span id="msg" aria-live="polite"></span>
+  </div>
+</header>
+
+<main id="ws">
+  <div id="top">
+    <!-- ======================================================== MAP -->
+    <section class="zone" id="z-map" aria-label="Map">
+      <div class="zh">
+        <h2>Search grid</h2>
+        <span class="sub" id="map-sub">the simulator's ground truth overlaid with what the control tower believes</span>
+        <span class="sp"></span>
+        <button id="b-add" aria-pressed="false" title="Shortcut: V key; Esc stops">Place victims <kbd>V</kbd></button>
+      </div>
+      <div class="zb"><div id="mapbox"><canvas id="map" aria-label="Map of the search area with the drones and victims"></canvas><div id="tip"></div></div></div>
+      <div class="mapfoot" aria-label="Map legend">
+        <span class="key"><svg width="12" height="12"><circle cx="6" cy="6" r="4.5" fill="var(--ok)" stroke="var(--panel)" stroke-width="1.5"/></svg>drone, colored by the state assigned by the tower</span>
+        <span class="key"><svg width="14" height="14"><circle cx="7" cy="7" r="6" fill="var(--chart-2)" stroke="var(--chart)"/></svg>camera field of view</span>
+        <span class="key"><svg width="14" height="14"><circle cx="7" cy="7" r="6" fill="var(--sar-2)" stroke="var(--sar)"/></svg>camera sees heat</span>
+        <span class="key"><svg width="22" height="10"><line x1="1" y1="5" x2="15" y2="5" stroke="var(--ink-2)" stroke-dasharray="3 2"/><circle cx="18" cy="5" r="3" fill="none" stroke="var(--ink-2)"/></svg>position believed by the tower</span>
+        <span class="key"><svg width="12" height="12"><polygon points="6,0.5 7.5,4.3 11.5,4.5 8.4,7 9.4,11 6,8.8 2.6,11 3.6,7 0.5,4.5 4.5,4.3" fill="var(--ink-3)"/></svg>victim</span>
+        <span class="key"><svg width="12" height="12"><path d="M6 1l5 5-5 5-5-5z" fill="none" stroke="var(--sar)" stroke-width="1.6"/></svg>reported</span>
+        <span class="key"><svg width="12" height="12"><path d="M2 2l8 8M10 2l-8 8" stroke="var(--bad)" stroke-width="2"/></svg>false alarm</span>
+        <span class="key"><svg width="14" height="14"><circle cx="7" cy="7" r="5.5" fill="none" stroke="var(--esp)" stroke-width="1.6" stroke-dasharray="3 2"/></svg>ESP32 board</span>
+      </div>
+    </section>
+    <div class="split v" id="sp-side" data-split="side" role="separator" aria-orientation="vertical" tabindex="0" aria-label="Drone panel width (left/right arrows)"></div>
+
+    <!-- ======================================================== DRONE PANEL -->
+    <section class="zone" id="z-side" aria-label="Drones, faults, charts">
+      <div id="side-top">
+        <table><thead><tr><th>Drone</th><th>Mode</th><th>Sensors, according to the tower</th><th class="num">Camera</th></tr></thead><tbody id="drones"></tbody></table>
+        <p class="hint">Green is fine, yellow is suspect or recovering, red is faulty. The fault actually injected appears below the lamps.</p>
+      </div>
+      <div id="fault">
+        <h3>Break a sensor of drone <b id="f-who">–</b></h3>
+        <div class="row">
+          <label style="flex:1.4 1 110px">Sensor <select id="f-sensor">
+            <option value="thermal">Thermal camera</option><option value="gps">GPS</option>
+            <option value="baro">Barometer</option><option value="all">Whole drone (goes silent)</option>
+          </select></label>
+          <label style="flex:1.4 1 110px">Fault <select id="f-type"></select></label>
+          <label id="f-param-wrap" style="flex:.8 1 64px"><span id="f-param-label">Value</span> <input id="f-param" type="number" step="any"></label>
+          <label style="flex:.9 1 84px" title="empty = permanent fault, until repaired">Duration (s) <input id="f-dur" type="number" min="0" step="any" placeholder="permanent"></label>
+        </div>
+        <div class="row">
+          <button class="danger" id="b-break">Break</button>
+          <button id="b-fix">Repair sensor</button>
+          <button id="b-fixall">Repair whole drone</button>
+        </div>
+        <p class="hint" id="f-desc"></p>
+      </div>
+      <div id="side-tabs-bar">
+        <div class="tabs" id="stabs" role="tablist" aria-label="Details">
+          <button role="tab" data-tab="charts" aria-selected="true" aria-controls="pane-charts">Charts</button>
+          <button role="tab" data-tab="events" aria-selected="false" aria-controls="pane-events">What happened</button>
+          <button role="tab" data-tab="victims" aria-selected="false" aria-controls="pane-victims">Victims <span class="n" id="v-count"></span></button>
+        </div>
+      </div>
+      <div class="zb">
+        <div class="pane active" id="pane-charts" role="tabpanel">
+          <div class="chart"><div class="chart-h"><h3>Altitude, m</h3><div class="lg"><span><i style="color:var(--chart)"></i>GPS</span><span><i style="color:var(--esp)"></i>barometer</span><span><i style="color:var(--ink-3);border-top-style:dashed"></i>true</span><span><i style="color:var(--bad-bg);border-top-width:8px;vertical-align:0"></i>injected fault</span></div></div><canvas id="ch-alt" role="img" aria-label="Altitude chart"></canvas></div>
+          <div class="chart"><div class="chart-h"><h3>Thermal camera, °C</h3><div class="lg"><span><i style="color:var(--sar)"></i>max</span><span><i style="color:var(--chart)"></i>mean</span><span><i style="color:var(--bad);border-top-style:dashed"></i>victim threshold</span></div></div><canvas id="ch-th" role="img" aria-label="Thermal camera chart"></canvas></div>
+          <div class="chart"><div class="chart-h"><h3>GPS error vs. true position, m</h3><div class="lg"><span><i style="color:var(--chart)"></i>distance between reported and true</span></div></div><canvas id="ch-err" role="img" aria-label="GPS error chart"></canvas></div>
+        </div>
+        <div class="pane" id="pane-events" role="tabpanel">
+          <div id="events"></div>
+        </div>
+        <div class="pane" id="pane-victims" role="tabpanel">
+          <div class="row">
+            <label style="flex:0 1 130px">New temperature (°C) <input id="v-temp" type="number" step="0.5" value="34"></label>
+            <button id="b-clearv">Remove all</button>
+          </div>
+          <div id="victims"></div>
+          <div id="falses"></div>
+          <details class="how">
+            <summary>How can I tell whether a drone saw a victim?</summary>
+            <ol>
+              <li><b>The camera sees a 10 m circle below the drone.</b> If the drone passes 15 m from the victim, it could not have seen it: the star stays <span class="st-nevazuta">gray</span>.</li>
+              <li><b>The camera reports the highest temperature in the circle.</b> Above <b id="thr">26</b> °C, the tower records a possible victim: the star turns <span class="st-verificare">orange</span>, with a ◇.</li>
+              <li><b>A second drone confirms</b> → <span class="st-gasita">green (found)</span>.</li>
+              <li><b>It flew over, but the camera was broken</b> → <span class="st-ratata">red (missed)</span>, with drone, distance and reason.</li>
+            </ol>
+          </details>
+        </div>
+      </div>
+    </section>
+  </div>
+  <div class="split h" id="sp-bottom" data-split="bottom" role="separator" aria-orientation="horizontal" tabindex="0" aria-label="Data area height (up/down arrows)"></div>
+  <div id="sp-bottom-gap"></div>
+
+  <!-- ========================================================== DATA DRAWER -->
+  <section class="zone" id="z-bottom" aria-label="Raw data">
+    <div class="zh">
+      <div class="tabs" id="tabs" role="tablist" aria-label="Raw data">
+        <button role="tab" data-tab="sensors" aria-selected="false" aria-controls="pane-sensors">Sensors (table)</button>
+        <button role="tab" data-tab="packets" aria-selected="false" aria-controls="pane-packets">MQTT packets</button>
+        <button role="tab" data-tab="logs" aria-selected="false" aria-controls="pane-logs">Program logs</button>
+      </div>
+      <span class="sp"></span>
+      <button class="zx" id="b-drawer" aria-expanded="false" title="Open / close the data area">▴ open</button>
+    </div>
+    <div class="zb">
+      <!-- sensors -->
+      <div class="pane" id="pane-sensors" role="tabpanel">
+        <table>
+          <thead><tr>
+            <th>Drone</th><th>Mode</th><th>seq</th><th title="lost messages">lost</th><th title="age of the last message">age</th>
+            <th>GPS x</th><th>GPS y</th><th>GPS alt</th><th>HDOP/sat</th><th>Baro alt</th><th>Pressure</th>
+            <th>Cam. max</th><th>Cam. mean</th><th>vx, vy, vz cmd</th><th>Battery</th>
+            <th>True x, y, z</th><th>GPS error</th><th>True fault</th><th>FDI g/b/c/l</th>
+          </tr></thead>
+          <tbody id="live"></tbody>
+        </table>
+      </div>
+      <!-- packets -->
+      <div class="pane" id="pane-packets" role="tabpanel">
+        <div class="toolbar" id="cats"></div>
+        <div class="toolbar">
+          <label style="flex:0 0 auto; flex-direction:row; align-items:center; gap:4px">Drone <select id="pk-drone"><option value="">all</option></select></label>
+          <input type="search" id="pk-q" placeholder="search topic / content" aria-label="Search packets">
+          <button id="pk-pause">⏸ Pause</button>
+          <button id="pk-clear">Clear</button>
+          <span class="hint" id="pk-info"></span>
+        </div>
+        <div class="pk head"><span>time</span><span>type</span><span>direction</span><span>topic</span><span>content (click a row = full message)</span><span style="text-align:right">bytes</span></div>
+        <div class="feed" id="pk-feed"></div>
+      </div>
+      <!-- logs -->
+      <div class="pane" id="pane-logs" role="tabpanel">
+        <div class="toolbar">
+          <span id="lg-srcs"></span>
+          <label style="flex:0 0 auto; flex-direction:row; align-items:center; gap:4px"><input type="checkbox" id="lg-warn"> warnings and errors only</label>
+          <input type="search" id="lg-q" placeholder="search" aria-label="Search logs">
+          <button id="lg-pause">⏸ Pause</button>
+          <span class="hint">output of the programs started from the panel (dispatcher, drones), plus the panel's messages</span>
+        </div>
+        <div class="feed" id="lg-feed"></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const cls = (s) => String(s ?? "").replace(/[^A-Za-z0-9_-]/g, "");
+const fmt = (v, nd = 1) => v == null || isNaN(v) ? "–" : Number(v).toFixed(nd);
+const css = (v) => v.startsWith("--") ? getComputedStyle(document.documentElement).getPropertyValue(v).trim() : v;
+const clock = (w) => { const d = new Date(w * 1000); return d.toLocaleTimeString("en-GB", { hour12: false }) + "." + String(d.getMilliseconds()).padStart(3, "0"); };
+async function api(path, body) {
+  const r = await fetch(path, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {});
+  return r.json();
+}
+function say(text, bad) { const m = $("msg"); m.textContent = text || ""; m.title = text || ""; m.classList.toggle("bad", !!bad); }
+// local preferences (sizes, tabs, drawer): optional, the page works without them
+const store = {
+  get(k, d) { try { const v = localStorage.getItem("fdi." + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem("fdi." + k, JSON.stringify(v)); } catch (e) {} },
+};
+let CFG = null, S = null;
+let drone = null;                                        // selected drone: the plots + "Break a sensor"
+let stab = store.get("stab", "charts");                  // the drone panel tab
+let tab = store.get("tab2", "packets");                  // the bottom drawer tab
+let drawerOpen = store.get("drawer", false);
+
+// ================================================================ sizes (splitters)
+const ws = $("ws");
+const DEF = { side: 500, bottom: 300 }, VAR = { side: "--w-side", bottom: "--h-bottom" };
+const SIZE = Object.assign({}, DEF, store.get("sizes2", {}));
+function clampSize(k, v) {
+  const top = $("top").getBoundingClientRect(), wsr = ws.getBoundingClientRect();
+  if (k === "bottom") return Math.round(Math.max(140, Math.min(v, wsr.height - 260)));
+  return Math.round(Math.max(380, Math.min(v, top.width - 320)));
+}
+// SIZE holds the desired size; the clamped version is applied on screen, so a temporarily
+// shrunk window does not ruin the saved sizes
+function applySizes() { for (const k in VAR) document.documentElement.style.setProperty(VAR[k], clampSize(k, SIZE[k]) + "px"); }
+function setSize(k, v) { SIZE[k] = clampSize(k, v); applySizes(); store.set("sizes2", SIZE); relayout(); }
+document.querySelectorAll(".split").forEach(sp => {
+  const k = sp.dataset.split;
+  sp.addEventListener("pointerdown", (e) => {
+    e.preventDefault(); sp.setPointerCapture(e.pointerId); sp.classList.add("active"); document.body.classList.add("dragging");
+    const move = (ev) => {
+      const top = $("top").getBoundingClientRect(), wsr = ws.getBoundingClientRect();
+      if (k === "side") setSize(k, top.right - ev.clientX - 4);
+      else setSize(k, wsr.bottom - ev.clientY - 12);
+    };
+    const up = () => { sp.removeEventListener("pointermove", move); sp.classList.remove("active"); document.body.classList.remove("dragging"); };
+    sp.addEventListener("pointermove", move); sp.addEventListener("pointerup", up, { once: true }); sp.addEventListener("pointercancel", up, { once: true });
+  });
+  sp.addEventListener("keydown", (e) => {   // keyboard alternative to dragging
+    const step = e.shiftKey ? 80 : 20, sign = { side: { ArrowLeft: 1, ArrowRight: -1 }, bottom: { ArrowUp: 1, ArrowDown: -1 } }[k][e.key];
+    if (sign) { e.preventDefault(); setSize(k, SIZE[k] + sign * step); }
+  });
+  sp.addEventListener("dblclick", () => setSize(k, DEF[k]));
+});
+let relayoutPending = false;
+function relayout() {
+  if (relayoutPending) return; relayoutPending = true;
+  requestAnimationFrame(() => { relayoutPending = false; resize(); if (CFG) pollHistory(); });
+}
+window.addEventListener("resize", () => { applySizes(); relayout(); });
+
+// ================================================================ tabs
+function tabsOf(bar, cur) {
+  document.querySelectorAll(`#${bar} button`).forEach(x => x.setAttribute("aria-selected", String(x.dataset.tab === cur)));
+}
+function arrowKeys(bar, cur, pick) {
+  $(bar).addEventListener("keydown", (e) => {
+    const bs = [...document.querySelectorAll(`#${bar} button`)], i = bs.findIndex(b => b.dataset.tab === cur());
+    const j = e.key === "ArrowRight" ? (i + 1) % bs.length : e.key === "ArrowLeft" ? (i + bs.length - 1) % bs.length : -1;
+    if (j >= 0) { e.preventDefault(); pick(bs[j].dataset.tab); bs[j].focus(); }
+  });
+}
+// --- drone panel
+function selectSide(t) {
+  stab = t; store.set("stab", t); tabsOf("stabs", t);
+  for (const p of ["charts", "events", "victims"]) $("pane-" + p).classList.toggle("active", p === t);
+  if (S) { if (t === "events") renderEvents(); if (t === "victims") renderVictims(); }
+  if (t === "charts") relayout();
+}
+document.querySelectorAll("#stabs button").forEach(b => b.onclick = () => selectSide(b.dataset.tab));
+arrowKeys("stabs", () => stab, selectSide);
+// --- data drawer: closed, only the tab bar is visible; clicking a tab opens it
+function setDrawer(open) {
+  drawerOpen = open; store.set("drawer", open); ws.classList.toggle("closed", !open);
+  $("b-drawer").textContent = open ? "▾ close" : "▴ open"; $("b-drawer").setAttribute("aria-expanded", String(open));
+  tabsOf("tabs", open ? tab : null);
+  for (const p of ["sensors", "packets", "logs"]) $("pane-" + p).classList.toggle("active", open && p === tab);
+  if (open) {
+    if (tab === "packets") { pkItems = []; pkSince = 0; pollPackets(true); }
+    if (tab === "logs") renderLogs();
+    if (tab === "sensors" && S) renderLive();
+  }
+  relayout();
+}
+function selectTab(t) {
+  if (drawerOpen && t === tab) return setDrawer(false);   // click on the active tab = close
+  tab = t; store.set("tab2", t); setDrawer(true);
+}
+document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => selectTab(b.dataset.tab));
+arrowKeys("tabs", () => tab, (t) => { tab = t; store.set("tab2", t); setDrawer(true); });
+$("b-drawer").onclick = () => setDrawer(!drawerOpen);
+
+// ================================================================ simulation
+$("b-start").onclick = async () => {
+  if (S && S.mode === "public") $("s-speed").value = "1";   // the server enforces it anyway (D-83)
+  $("b-start").disabled = true; say("starting the simulation…");
+  const r = await api("/api/sim/start", { n: Number($("s-n").value), speed: Number($("s-speed").value),
+    fdi: $("s-fdi").checked, scenario: $("s-scen").value || null });
+  say(r.ok ? r.text : r.error, !r.ok); $("b-start").disabled = false;
+  for (const k in trails) delete trails[k];
+};
+$("s-broker").onchange = async () => {
+  const mode = $("s-broker").value;
+  if (mode === "public") $("s-speed").value = "1";
+  say("switching broker…");
+  const r = await api("/api/broker/mode", { mode }); say(r.ok ? r.text : r.error, !r.ok);
+  for (const k in trails) delete trails[k]; pkItems = []; pkSince = 0; lgSince = 0; lgItems = [];
+};
+$("b-stop").onclick = async () => { const r = await api("/api/sim/stop", {}); say(r.ok ? r.text : r.error, !r.ok); };
+$("b-broker").onclick = async () => { const r = await api("/api/broker/start", {}); say(r.ok ? r.text : r.error, !r.ok); };
+
+// ================================================================ faults
+const TYPE_LABEL = { bias: "Offset (bias)", jump: "Jump (jump)", drift: "Slow drift (drift)", stuck: "Frozen (stuck)",
+  noise: "Heavy noise (noise)", spike: "Spikes (spike)", scale: "Wrong scale (scale)", dropout: "Silence (dropout)" };
+const TYPE_DESC = { bias: "Always adds the same value (like a scale that reads 2 kg too much).", jump: "The GPS position suddenly jumps somewhere else.",
+  drift: "The error grows slowly, every second.", stuck: "The sensor freezes on its last value. For the camera: it no longer sees victims.",
+  noise: "The sensor jitters 10 times more than normal.", spike: "Every now and then, an absurd value.",
+  scale: "Multiplies the value by a wrong factor.", dropout: "The sensor stops sending anything." };
+function fillTypes() {
+  const s = $("f-sensor").value, sel = $("f-type"), prev = sel.value;
+  sel.innerHTML = CFG.fault_types[s].map(t => `<option value="${t}">${TYPE_LABEL[t]}</option>`).join("");
+  if (CFG.fault_types[s].includes(prev)) sel.value = prev;
+  fillParam();
+}
+function fillParam() {
+  const s = $("f-sensor").value, t = $("f-type").value, p = s !== "all" && CFG.fault_params[s][t];
+  $("f-param-wrap").style.visibility = p ? "visible" : "hidden";
+  if (p) { $("f-param-label").textContent = `${p.label} (${p.unit})`; $("f-param").value = p.default; }
+  $("f-desc").textContent = TYPE_DESC[t] || "";
+}
+$("f-sensor").onchange = fillTypes; $("f-type").onchange = fillParam;
+function needDrone() { if (!drone) { say("pick a drone first (click in the table or on the map)", true); return false; } return true; }
+$("b-break").onclick = async () => {
+  if (!needDrone()) return;
+  const s = $("f-sensor").value, t = $("f-type").value, body = { drone_id: drone, sensor: s, type: t };
+  const p = s !== "all" && CFG.fault_params[s][t];
+  if (p && $("f-param").value !== "") body.params = { [p.name]: Number($("f-param").value) };
+  if ($("f-dur").value) body.duration = Number($("f-dur").value);
+  const r = await api("/api/fault", body); say(r.ok ? r.text : r.error, !r.ok);
+};
+$("b-fix").onclick = async () => { if (!needDrone()) return; const s = $("f-sensor").value;
+  const r = await api("/api/clear", { drone_id: drone, sensor: s === "all" ? null : s }); say(r.ok ? r.text : r.error, !r.ok); };
+$("b-fixall").onclick = async () => { if (!needDrone()) return; const r = await api("/api/clear", { drone_id: drone }); say(r.ok ? r.text : r.error, !r.ok); };
+
+// ================================================================ victims
+let adding = false, selected = null;
+function setAdding(on) {
+  adding = on; $("b-add").classList.toggle("on", adding); $("b-add").setAttribute("aria-pressed", String(adding));
+  $("b-add").innerHTML = adding ? "Done placing victims <kbd>Esc</kbd>" : "Place victims <kbd>V</kbd>"; $("map").classList.toggle("adding", adding);
+}
+$("b-add").onclick = () => setAdding(!adding);
+document.addEventListener("keydown", (e) => {
+  if (e.target.closest("input, select, textarea") || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === "v" || e.key === "V") { e.preventDefault(); setAdding(!adding); }
+  else if (e.key === "Escape" && adding) setAdding(false);
+});
+$("b-clearv").onclick = async () => { if (confirm("Remove all victims from the simulation?")) { const r = await api("/api/victim", { cmd: "clear" }); say(r.ok ? r.text : r.error, !r.ok); } };
+async function removeVictim(id) { const r = await api("/api/victim", { cmd: "remove", id }); say(r.ok ? r.text : r.error, !r.ok); }
+const VCOLOR = { gasita: "--ok", verificare: "--sar", ratata: "--bad", ignorata: "--esp", respinsa: "--bad", nevazuta: "--ink-3" };
+const VNAME = { gasita: "found", verificare: "being verified", ratata: "missed", ignorata: "seen, but ignored", respinsa: "rejected", nevazuta: "not seen yet" };
+
+// ================================================================ map
+const cv = $("map"), ctx = cv.getContext("2d"), trails = {};
+let geom = null;
+const COLS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+function resize() {
+  const box = $("mapbox").getBoundingClientRect(); if (!box.width || !box.height) return;
+  const side = Math.max(140, Math.min(box.width, box.height)), dpr = window.devicePixelRatio || 1;
+  cv.style.width = cv.style.height = side + "px";
+  cv.style.left = (box.width - side) / 2 + "px"; cv.style.top = (box.height - side) / 2 + "px";
+  cv.width = cv.height = Math.round(side * dpr); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  // margin for grid coordinates: letters on top, numbers on the left, like on a search map
+  const W = CFG ? CFG.area_m[0] : 500, H = CFG ? CFG.area_m[1] : 500, padL = 22, padT = 20, padR = 4, padB = 4;
+  const s = Math.min((side - padL - padR) / W, (side - padT - padB) / H);
+  geom = { s, ox: padL, oy: padT + H * s, W, H, w: side, h: side };
+  hatch = null; draw();
+}
+new ResizeObserver(() => resize()).observe($("mapbox"));
+const X = (x) => geom.ox + x * geom.s, Y = (y) => geom.oy - y * geom.s;
+const toWorld = (px, py) => [(px - geom.ox) / geom.s, (geom.oy - py) / geom.s];
+let hatch = null;   // hatching of cells in progress, redrawn when the size or theme changes
+function hatchPattern() {
+  const p = document.createElement("canvas"), dpr = window.devicePixelRatio || 1; p.width = p.height = Math.round(8 * dpr);
+  const c = p.getContext("2d"); c.scale(dpr, dpr); c.strokeStyle = css("--chart-3"); c.lineWidth = 1.2;
+  c.beginPath(); c.moveTo(-2, 10); c.lineTo(10, -2); c.moveTo(-2, 2); c.lineTo(2, -2); c.moveTo(6, 10); c.lineTo(10, 6); c.stroke();
+  const pat = ctx.createPattern(p, "repeat"); pat.setTransform(new DOMMatrix().scale(1 / dpr)); return pat;
+}
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { hatch = null; relayout(); });
+function star(x, y, r, fill, stroke) {
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * .45 : r; ctx.lineTo(x + rr * Math.cos(a), y + rr * Math.sin(a)); }
+  ctx.closePath(); ctx.fillStyle = fill; ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = stroke; ctx.stroke();
+}
+function tag(x, y, text, color) {   // a drone's label: a small box, so it doesn't get lost on the grid
+  ctx.font = "700 11px B612, sans-serif";
+  const w = Math.ceil(ctx.measureText(text).width) + 8, x0 = Math.round(x), y0 = Math.round(y - 7);
+  ctx.fillStyle = css("--panel"); ctx.fillRect(x0, y0, w, 15);
+  ctx.strokeStyle = color; ctx.lineWidth = 1; ctx.strokeRect(x0 + .5, y0 + .5, w - 1, 14);
+  ctx.fillStyle = css("--ink"); ctx.textBaseline = "middle"; ctx.fillText(text, x0 + 4, y0 + 8); ctx.textBaseline = "alphabetic";
+}
+const worst = (fdi) => ["FAULTY", "SUSPECT", "RECOVERING"].find(s => Object.values(fdi).includes(s)) || "OK";
+function draw() {
+  if (!geom || !CFG) return;
+  ctx.clearRect(0, 0, geom.w, geom.h);
+  const [nx, ny] = CFG.grid_cells, cw = geom.W / nx, ch = geom.H / ny, grid = S && S.plan && S.plan.grid;
+  if (!hatch) hatch = hatchPattern();
+  // cells: light = unsearched, blue = searched, hatched = in progress
+  for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) {
+    const c = grid && grid[ny - 1 - j] ? grid[ny - 1 - j][i] : ".";
+    const x = X(i * cw), y = Y((j + 1) * ch), w = cw * geom.s, h = ch * geom.s;
+    ctx.fillStyle = css(c === "#" ? "--chart-2" : "--cell"); ctx.fillRect(x, y, w, h);
+    if (c === "a") { ctx.fillStyle = hatch; ctx.fillRect(x, y, w, h); }
+  }
+  ctx.strokeStyle = css("--rule"); ctx.lineWidth = 1; ctx.beginPath();
+  for (let i = 1; i < nx; i++) { const x = Math.round(X(i * cw)) + .5; ctx.moveTo(x, Y(geom.H)); ctx.lineTo(x, Y(0)); }
+  for (let j = 1; j < ny; j++) { const y = Math.round(Y(j * ch)) + .5; ctx.moveTo(X(0), y); ctx.lineTo(X(geom.W), y); }
+  ctx.stroke();
+  ctx.strokeStyle = css("--ink-2");
+  ctx.strokeRect(Math.round(X(0)) + .5, Math.round(Y(geom.H)) + .5, Math.round(geom.W * geom.s) - 1, Math.round(geom.H * geom.s) - 1);
+  // grid coordinates
+  ctx.fillStyle = css("--ink-2"); ctx.font = "700 10.5px B612, sans-serif"; ctx.textAlign = "center";
+  for (let i = 0; i < nx; i++) ctx.fillText(COLS[i] || "", X((i + .5) * cw), Y(geom.H) - 7);
+  ctx.textAlign = "right";
+  for (let j = 0; j < ny; j++) ctx.fillText(String(j + 1), X(0) - 6, Y((j + .5) * ch) + 4);
+  ctx.textAlign = "left";
+  if (!S) return;
+  const fov = CFG.fov_m * geom.s;
+  ctx.lineCap = "round"; ctx.lineJoin = "round";
+  for (const pts of Object.values(trails)) {
+    if (pts.length < 2) continue;
+    ctx.beginPath(); pts.forEach(([x, y], k) => k ? ctx.lineTo(X(x), Y(y)) : ctx.moveTo(X(x), Y(y)));
+    ctx.strokeStyle = css("--swath"); ctx.lineWidth = 2 * fov; ctx.stroke();
+  }
+  for (const c of (S.plan && S.plan.victims) || []) {
+    if (c.status === "rejected") continue;
+    const x = X(c.x), y = Y(c.y), r = 10;
+    ctx.beginPath(); ctx.moveTo(x, y - r); ctx.lineTo(x + r, y); ctx.lineTo(x, y + r); ctx.lineTo(x - r, y); ctx.closePath();
+    ctx.lineWidth = 1.8; ctx.strokeStyle = css(c.status === "confirmed" ? "--ok" : "--sar"); ctx.stroke();
+  }
+  for (const f of S.false_alarms) {
+    const x = X(f.x), y = Y(f.y); ctx.strokeStyle = css("--bad"); ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.moveTo(x - 6, y - 6); ctx.lineTo(x + 6, y + 6); ctx.moveTo(x + 6, y - 6); ctx.lineTo(x - 6, y + 6); ctx.stroke();
+  }
+  for (const v of S.victims) {
+    const x = X(v.x), y = Y(v.y);
+    if (selected === v.id) { ctx.beginPath(); ctx.arc(x, y, 15, 0, 7); ctx.strokeStyle = css("--ink"); ctx.lineWidth = 1.5; ctx.stroke(); }
+    star(x, y, 9, css(VCOLOR[v.status] || "--ink-3"), css("--panel"));
+    ctx.fillStyle = css("--ink-2"); ctx.font = "10.5px B612, sans-serif"; ctx.fillText("#" + v.id, x + 10, y - 7);
+  }
+  const placed = [];
+  for (const [d, o] of Object.entries(S.drones)) {
+    const pos = o.true || o.reported;          // the Wokwi node has no "ground truth" in the Python simulator
+    if (!pos) continue;
+    const x = X(pos[0]), y = Y(pos[1]);
+    ctx.beginPath(); ctx.arc(x, y, fov, 0, 7); ctx.fillStyle = css(o.hot ? "--sar-2" : "--chart-2"); ctx.fill();
+    ctx.lineWidth = 1; ctx.strokeStyle = css(o.hot ? "--sar" : "--chart"); ctx.stroke();
+    if (o.reported && o.true) {
+      const rx = X(o.reported[0]), ry = Y(o.reported[1]);
+      if (Math.hypot(rx - x, ry - y) > 3) {
+        ctx.setLineDash([4, 3]); ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(rx, ry); ctx.strokeStyle = css("--ink-2"); ctx.stroke();
+        ctx.setLineDash([]); ctx.beginPath(); ctx.arc(rx, ry, 4.5, 0, 7); ctx.stroke();
+      }
+    }
+    if (d === drone) { ctx.beginPath(); ctx.arc(x, y, 12, 0, 7); ctx.strokeStyle = css("--ink"); ctx.lineWidth = 2; ctx.stroke(); }
+    if (!o.true) { ctx.setLineDash([3, 2]); ctx.beginPath(); ctx.arc(x, y, 9, 0, 7); ctx.strokeStyle = css("--esp"); ctx.lineWidth = 1.6; ctx.stroke(); ctx.setLineDash([]); }
+    const st = worst(o.fdi), col = css(st === "OK" ? "--ok" : st === "FAULTY" ? "--bad" : "--warn");
+    ctx.beginPath(); ctx.arc(x, y, 5.5, 0, 7); ctx.fillStyle = col; ctx.fill();
+    ctx.lineWidth = 1.5; ctx.strokeStyle = css("--panel"); ctx.stroke();
+    // the label: bottom-right, moved inside near the grid edges
+    let tx = x + 9, ty = y + 13; const lbl = o.true ? d : d + " ESP32";
+    if (tx + 70 > X(geom.W)) tx = x - 9 - (o.true ? 30 : 74);
+    if (ty + 9 > Y(0)) ty = y - 15;
+    const up = ty < y;   // stack labels that would overlap, in the free direction
+    while (placed.some(([px, py]) => Math.abs(px - tx) < 64 && Math.abs(py - ty) < 16)) ty += up ? -16 : 16;
+    placed.push([tx, ty]); tag(tx, ty, lbl, col);
+  }
+}
+function victimAt(px, py) {
+  if (!S) return null; let best = null, bd = 14;
+  for (const v of S.victims) { const d = Math.hypot(X(v.x) - px, Y(v.y) - py); if (d < bd) { bd = d; best = v; } }
+  return best;
+}
+function droneAt(px, py) {
+  if (!S) return null; let best = null, bd = 14;
+  for (const [d, o] of Object.entries(S.drones)) { const p = o.true || o.reported; if (!p) continue;
+    const dd = Math.hypot(X(p[0]) - px, Y(p[1]) - py); if (dd < bd) { bd = dd; best = d; } }
+  return best;
+}
+cv.addEventListener("mousemove", (e) => {
+  const r = cv.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top, tip = $("tip"), v = victimAt(px, py);
+  const bx = px + cv.offsetLeft, by = py + cv.offsetTop;
+  if (v) { tip.innerHTML = `<b>Victim #${Number(v.id) | 0}</b> · ${esc(VNAME[v.status] || v.status)}<br>${esc(v.text)}`; }
+  else if (adding) { const [x, y] = toWorld(px, py); tip.textContent = `Click: victim at (${x.toFixed(0)}, ${y.toFixed(0)})`; }
+  else { const d = droneAt(px, py); if (!d) { tip.style.display = "none"; return; } tip.textContent = `${d}: click to select`; }
+  tip.style.display = "block"; tip.style.left = Math.min(bx + 14, $("mapbox").clientWidth - 290) + "px"; tip.style.top = (by + 14) + "px";
+});
+cv.addEventListener("mouseleave", () => $("tip").style.display = "none");
+cv.addEventListener("click", async (e) => {
+  const r = cv.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top;
+  if (adding) {
+    const [x, y] = toWorld(px, py); if (x < 0 || y < 0 || x > geom.W || y > geom.H) return;
+    const res = await api("/api/victim", { cmd: "add", x, y, temp_c: Number($("v-temp").value) }); say(res.ok ? res.text : res.error, !res.ok);
+    return;
+  }
+  const v = victimAt(px, py);
+  if (v) { selected = v.id; selectSide("victims"); renderVictims(); draw(); return; }
+  const d = droneAt(px, py);
+  if (d) pickDrone(d); else { selected = null; renderVictims(); draw(); }
+});
+function pickDrone(d) {
+  drone = d; $("f-who").textContent = d || "–";
+  if (S) renderDrones(); draw(); pollHistory();
+}
+
+// ================================================================ lists
+const L = { OK: "O", SUSPECT: "S", FAULTY: "D", RECOVERING: "R" };
+const SST = { OK: "fine", SUSPECT: "suspect", FAULTY: "faulty", RECOVERING: "recovering" };
+const chip = (st) => `<span class="chip s-${cls(st)}" title="tower: ${esc(st)}">${L[st] || "?"}</span>`;
+function renderVictimCount() {
+  const vs = S ? S.victims : [], n = vs.filter(v => v.status === "gasita").length;
+  $("v-count").textContent = vs.length ? `${n}/${vs.length}` : "";
+  $("p-vic").innerHTML = vs.length ? `${n}<small>of ${vs.length}</small>` : "–";
+  $("p-vic-bar").style.width = vs.length ? (100 * n / vs.length) + "%" : "0";
+}
+function renderVictims() {
+  const vs = S ? S.victims : [];
+  $("victims").innerHTML = vs.length ? vs.map(v => { const id = Number(v.id) | 0, st = cls(v.status); return `
+    <div class="victim ${selected === v.id ? "sel" : ""}">
+      <span class="star st-${st}">★</span>
+      <div><div class="title">Victim #${id}, <span class="st-${st}">${esc(VNAME[v.status] || v.status)}</span>
+        <small>${cellOf(v.x, v.y)}, ${fmt(v.temp_c)} °C</small></div>
+        <div class="text">${esc(v.text)}</div></div>
+      <button title="Remove the victim" aria-label="Remove victim #${id}" onclick="removeVictim(${id})">Remove</button></div>`; }).join("")
+    : `<p class="hint">${S && S.connected_sim ? "No victims. Press \"Place victims\" (V key) and click on the grid." : "Start the simulation from the top bar."}</p>`;
+  $("falses").innerHTML = (S ? S.false_alarms : []).map(f =>
+    `<div class="victim"><span class="star" style="color:var(--bad)">✕</span><div><div class="title" style="color:var(--bad)">False alarm</div><div class="text">${esc(f.text)}</div></div><span></span></div>`).join("");
+}
+function cellOf(x, y) {   // the grid cell in map notation, e.g. C7
+  if (!CFG) return ""; const [nx, ny] = CFG.grid_cells;
+  const i = Math.min(nx - 1, Math.max(0, Math.floor(x / (CFG.area_m[0] / nx)))), j = Math.min(ny - 1, Math.max(0, Math.floor(y / (CFG.area_m[1] / ny))));
+  return "cell " + (COLS[i] || "?") + (j + 1);
+}
+function realFaults(o, s) { return o.faults.filter(f => f.sensor === s || (s === "link" && f.sensor === "all")).map(f => f.type); }
+function renderDrones() {
+  const ids = Object.keys(S.drones);
+  if (ids.length && !ids.includes(drone)) pickDrone(ids[0]);   // the first drone, until the operator picks one
+  const pk = $("pk-drone"), pcur = pk.value;
+  if ([...pk.options].length - 1 !== ids.length) { pk.innerHTML = `<option value="">all</option>` + ids.map(d => `<option value="${esc(d)}">${esc(d)}</option>`).join(""); pk.value = pcur; }
+  const fr = document.activeElement && document.activeElement.closest && document.activeElement.closest("#drones tr[data-drone]");
+  const focused = fr ? fr.dataset.drone : null;   // after redrawing, keyboard focus stays on the same row
+  const SN = { gps: "GPS", baro: "BARO", thermal: "CAM", link: "LINK" }, SNAME = { gps: "GPS", baro: "barometer", thermal: "thermal camera", link: "link" };
+  $("drones").innerHTML = ids.map(d => { const o = S.drones[d];
+    const lamps = ["gps", "baro", "thermal", "link"].map(s => { const st = o.fdi[s] || "x";
+      return `<span class="lamp s-${cls(st)}" title="${SNAME[s]}: ${esc(SST[st] || st)}">${SN[s]}</span>`; }).join("");
+    const real = ["gps", "baro", "thermal", "link"].flatMap(s => realFaults(o, s).map(t => `${SNAME[s]} ${t}`));
+    const tm = o.t_max == null ? "–" : `<span class="${o.hot ? "hot" : ""}">${fmt(o.t_max)} °C</span>`;
+    return `<tr class="pick ${d === drone ? "sel" : ""}" data-drone="${esc(d)}" tabindex="0" aria-selected="${d === drone}"><td class="id">${esc(d)}${o.online ? "" : "<small>offline</small>"}</td><td>${esc(o.mode || "–")}</td><td><span class="ann">${lamps}</span>${real.length ? `<div class="real">injected fault: ${esc([...new Set(real)].join(", "))}</div>` : ""}</td><td class="num">${tm}</td></tr>`; }).join("")
+    || `<tr><td colspan="4" class="hint">No drones yet. Start the simulation from the top bar.</td></tr>`;
+  if (focused) { const tr = $("drones").querySelector(`tr[data-drone="${CSS.escape(focused)}"]`); if (tr) tr.focus(); }
+}
+$("drones").addEventListener("click", (e) => { const tr = e.target.closest("tr[data-drone]"); if (tr) pickDrone(tr.dataset.drone); });
+$("drones").addEventListener("keydown", (e) => {
+  const tr = e.target.closest("tr[data-drone]"); if (!tr) return;
+  const rows = [...$("drones").querySelectorAll("tr[data-drone]")], i = rows.indexOf(tr);
+  const j = e.key === "ArrowDown" ? Math.min(i + 1, rows.length - 1) : e.key === "ArrowUp" ? Math.max(i - 1, 0) : -1;
+  if (e.key === "Enter" || e.key === " " || j >= 0) {
+    e.preventDefault(); const d = j >= 0 ? rows[j].dataset.drone : tr.dataset.drone;
+    rows[j >= 0 ? j : i].focus(); pickDrone(d);
+  }
+});
+function renderEvents() {
+  $("events").innerHTML = S.events.map(e => `<div class="k-${cls(e.kind)}"><span class="t">${e.t == null ? "" : fmt(e.t, 0) + " s"}</span>${esc(e.text)}</div>`).join("") || `<p class="hint">Nothing yet.</p>`;
+}
+
+// ================================================================ live sensors
+function renderLive() {
+  $("live").innerHTML = Object.entries(S.drones).map(([d, o]) => {
+    const m = o.tel || {}, g = m.gps || {}, b = m.baro || {}, th = m.thermal || {}, v = m.cmd_vel || {}, tr = o.true;
+    const err = tr && g.x != null ? Math.hypot(g.x - tr[0], g.y - tr[1]) : null;
+    const bad = (s) => o.fdi[s] !== "OK" ? ` style="color:var(--bad);font-weight:600"` : "";
+    return `<tr><td><b>${esc(d)}</b></td><td>${esc(m.mode || "–")}</td><td class="num">${esc(m.seq ?? "–")}</td>
+      <td class="num">${esc(o.lost ?? 0)}</td><td class="num">${o.age_s == null ? "–" : fmt(o.age_s, 1) + " s"}</td>
+      <td class="num"${bad("gps")}>${fmt(g.x)}</td><td class="num"${bad("gps")}>${fmt(g.y)}</td><td class="num"${bad("gps")}>${fmt(g.alt_m)}</td>
+      <td class="num">${fmt(g.hdop)} / ${esc(g.sats ?? "–")}</td>
+      <td class="num"${bad("baro")}>${fmt(b.alt_m, 2)}</td><td class="num"${bad("baro")}>${fmt(b.pressure_hpa, 2)}</td>
+      <td class="num ${o.hot ? "hot" : ""}"${bad("thermal")}>${fmt(th.t_max, 2)}</td><td class="num"${bad("thermal")}>${fmt(th.t_mean, 2)}</td>
+      <td class="num">${fmt(v.vx)}, ${fmt(v.vy)}, ${fmt(v.vz)}</td><td class="num">${fmt(m.battery_pct, 0)}%</td>
+      <td class="num">${tr ? `${fmt(tr[0])}, ${fmt(tr[1])}, ${fmt(tr[2])}` : "–"}</td><td class="num">${fmt(err)}</td>
+      <td class="real">${esc(o.faults.map(f => f.sensor + ": " + f.type).join(", "))}</td>
+      <td>${["gps", "baro", "thermal", "link"].map(s => chip(o.fdi[s])).join(" ")}</td></tr>`; }).join("")
+    || `<tr><td colspan="19" class="hint">No drones. Start the simulation from the top bar.</td></tr>`;
+}
+function lineChart(canvas, series, opt = {}) {
+  const r = canvas.getBoundingClientRect(), dpr = window.devicePixelRatio || 1; if (!r.width || !r.height) return;
+  canvas.width = r.width * dpr; canvas.height = r.height * dpr;
+  const c = canvas.getContext("2d"); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, r.width, r.height);
+  const pts = series.flatMap(s => s.points.filter(p => p[1] != null));
+  if (!pts.length) { c.fillStyle = css("--ink-3"); c.font = "12px B612, sans-serif"; c.fillText(opt.empty || "no data yet", 10, 20); return; }
+  let x0 = Math.min(...pts.map(p => p[0])), x1 = Math.max(...pts.map(p => p[0]));
+  let ys = pts.map(p => p[1]).concat(opt.hline != null ? [opt.hline] : []), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  if (opt.ymin != null) y0 = Math.min(y0, opt.ymin);
+  if (y1 - y0 < 1) { y1 += .5; y0 -= .5; } const padY = (y1 - y0) * .08; y0 -= padY; y1 += padY; if (x1 === x0) x1 = x0 + 1;
+  const L0 = 42, B = 20, W = r.width - L0 - 6, H = r.height - B - 6;
+  const px = (x) => L0 + (x - x0) / (x1 - x0) * W, py = (y) => 6 + (1 - (y - y0) / (y1 - y0)) * H;
+  for (const [a, b] of opt.bands || []) { c.fillStyle = css("--bad-bg"); c.fillRect(px(Math.max(a, x0)), 6, px(Math.min(b, x1)) - px(Math.max(a, x0)), H); }
+  c.strokeStyle = css("--rule-2"); c.fillStyle = css("--ink-3"); c.font = "10px B612, sans-serif"; c.lineWidth = 1;
+  for (let k = 0; k <= 4; k++) { const y = y0 + (y1 - y0) * k / 4; c.beginPath(); c.moveTo(L0, py(y)); c.lineTo(L0 + W, py(y)); c.stroke(); c.fillText(y.toFixed(Math.abs(y1 - y0) < 10 ? 1 : 0), 4, py(y) + 3); }
+  for (let k = 0; k <= 4; k++) { const x = x0 + (x1 - x0) * k / 4; c.fillText(x.toFixed(0) + " s", Math.min(px(x) - 10, L0 + W - 30), 6 + H + 14); }
+  if (opt.hline != null) { c.setLineDash([5, 4]); c.strokeStyle = css("--bad"); c.beginPath(); c.moveTo(L0, py(opt.hline)); c.lineTo(L0 + W, py(opt.hline)); c.stroke(); c.setLineDash([]); }
+  for (const s of series) {
+    c.strokeStyle = css(s.color); c.lineWidth = s.width || 1.6; c.setLineDash(s.dash || []); c.beginPath(); let on = false;
+    for (const [x, y] of s.points) { if (y == null) { on = false; continue; } on ? c.lineTo(px(x), py(y)) : c.moveTo(px(x), py(y)); on = true; }
+    c.stroke(); c.setLineDash([]);
+  }
+}
+let histBusy = false;
+async function pollHistory() {
+  const d = drone; if (!d || stab !== "charts" || histBusy) return;
+  histBusy = true;
+  try {
+    const h = (await api("/api/history?drone=" + encodeURIComponent(d))).points;
+    const P = (k) => h.map(p => [p.t, p[k]]);
+    const bands = []; let a = null;
+    for (const p of h) { if (p.faults.length && a == null) a = p.t; if (!p.faults.length && a != null) { bands.push([a, p.t]); a = null; } }
+    if (a != null && h.length) bands.push([a, h[h.length - 1].t]);
+    lineChart($("ch-alt"), [{ points: P("z"), color: "--ink-3", dash: [5, 4], width: 2 }, { points: P("gps_alt"), color: "--chart" }, { points: P("baro_alt"), color: "--esp" }], { bands });
+    lineChart($("ch-th"), [{ points: P("t_max"), color: "--sar" }, { points: P("t_mean"), color: "--chart" }], { bands, hline: CFG.threshold_c });
+    lineChart($("ch-err"), [{ points: P("gps_err"), color: "--chart" }], { bands, ymin: 0, empty: S && S.drones[d] && !S.drones[d].true ? "the board has no known true position" : undefined });
+  } finally { histBusy = false; }
+}
+
+// ================================================================ MQTT packets
+let pkItems = [], pkSince = 0, pkPaused = false, pkOpen = new Set();
+const pkCats = new Set(["telemetry", "cmd", "status", "fdi", "plan", "operator", "bus", "other"]);   // "ground truth" off by default: it is bulky
+function renderCats() {
+  const rates = (S && S.rates && S.rates.per_s) || {};
+  $("cats").innerHTML = "<b style='margin-right:4px'>Show:</b>" + Object.entries(CFG.categories).map(([k, c]) =>
+    `<span class="cat ${pkCats.has(k) ? "on" : ""}" data-cat="${k}" title="${esc(c.dir)}" role="checkbox" aria-checked="${pkCats.has(k)}" tabindex="0"><span class="c-${k}">●</span>${esc(c.label)} <span class="rate">${fmt(rates[k] || 0, 1)}/s</span></span>`).join("");
+  document.querySelectorAll("#cats .cat").forEach(el => {
+    const toggle = () => { const k = el.dataset.cat; pkCats.has(k) ? pkCats.delete(k) : pkCats.add(k); pkItems = []; pkSince = 0; pkOpen.clear(); renderCats(); pollPackets(true); };
+    el.onclick = toggle; el.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); } };
+  });
+}
+async function pollPackets(force) {
+  if (tab !== "packets" || !drawerOpen || (pkPaused && !force)) return;
+  const q = `/api/packets?since=${pkSince}&cats=${[...pkCats].join(",")}&drone=${encodeURIComponent($("pk-drone").value)}`;
+  const r = await api(q); pkSince = r.last;
+  pkItems = pkItems.concat(r.packets); if (pkItems.length > 3000) pkItems = pkItems.slice(-3000);
+  renderPackets();
+}
+function renderPackets() {
+  const q = $("pk-q").value.trim().toLowerCase();
+  const shown = (q ? pkItems.filter(p => (p.topic + " " + p.summary + " " + (pkOpen.has(p.seq) ? p.payload : "")).toLowerCase().includes(q)) : pkItems).slice(-500).reverse();
+  const pre = CFG.prefix.length + 1;
+  $("pk-feed").innerHTML = shown.map(p => {
+    let body = "";
+    if (pkOpen.has(p.seq)) { let t = p.payload; try { t = JSON.stringify(JSON.parse(p.payload), null, 2); } catch (e) {} body = `<pre>${esc(t)}</pre>`; }
+    return `<div class="pk" data-seq="${p.seq}"><span class="t">${clock(p.wall)}</span><span class="c-${cls(p.cat)}">${esc(CFG.categories[p.cat].label)}${p.retained ? " ↺" : ""}</span>
+      <span class="dir">${esc(p.dir)}</span><span class="tp" title="${esc(p.topic)}">${esc(p.topic.slice(pre))}</span><span class="sm">${esc(p.summary)}</span><span class="sz">${p.size}</span>${body}</div>`; }).join("")
+    || `<p class="hint" style="padding:8px">No messages (start the simulation or change the filters).</p>`;
+  $("pk-info").textContent = `${shown.length} shown of ${pkItems.length}, newest on top; ↺ means a message retained by the broker` +
+    (S && S.rates ? `; in total ${fmt(S.rates.total_per_s, 1)} msgs/s, ${fmt(S.rates.kbytes_per_s, 1)} kB/s` : "");
+}
+$("pk-feed").onclick = (e) => { if (e.target.closest("pre")) return; const row = e.target.closest(".pk"); if (!row) return;
+  const s = Number(row.dataset.seq); pkOpen.has(s) ? pkOpen.delete(s) : pkOpen.add(s); renderPackets(); };
+$("pk-q").oninput = renderPackets;
+$("pk-drone").onchange = () => { pkItems = []; pkSince = 0; pollPackets(true); };
+$("pk-pause").onclick = () => { pkPaused = !pkPaused; $("pk-pause").textContent = pkPaused ? "▶ Resume" : "⏸ Pause"; $("pk-pause").classList.toggle("on", pkPaused); };
+$("pk-clear").onclick = () => { pkItems = []; pkOpen.clear(); renderPackets(); };
+
+// ================================================================ process logs
+let lgItems = [], lgSince = 0, lgPaused = false;
+const lgSrcs = new Set(["dispatcher", "drones", "panel", "docker"]);
+function renderSrcs() {
+  $("lg-srcs").innerHTML = ["dispatcher", "drones", "panel", "docker"].map(s => `<span class="cat ${lgSrcs.has(s) ? "on" : ""}" data-src="${s}" role="checkbox" aria-checked="${lgSrcs.has(s)}" tabindex="0">${s}</span>`).join(" ");
+  document.querySelectorAll("#lg-srcs .cat").forEach(el => {
+    const toggle = () => { const s = el.dataset.src; lgSrcs.has(s) ? lgSrcs.delete(s) : lgSrcs.add(s); renderSrcs(); renderLogs(); };
+    el.onclick = toggle; el.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); } };
+  });
+}
+async function pollLogs() {
+  const r = await api("/api/logs?since=" + lgSince); lgSince = r.last;
+  if (r.lines.length) { lgItems = lgItems.concat(r.lines).slice(-4000); if (drawerOpen && tab === "logs" && !lgPaused) renderLogs(); }
+}
+function renderLogs() {
+  const q = $("lg-q").value.trim().toLowerCase(), warn = $("lg-warn").checked;
+  const shown = lgItems.filter(l => lgSrcs.has(l.src) && (!warn || l.level !== "info") && (!q || l.text.toLowerCase().includes(q))).slice(-1500);
+  const f = $("lg-feed"), atBottom = f.scrollHeight - f.scrollTop - f.clientHeight < 40;
+  f.innerHTML = shown.map(l => `<div class="ln lv-${cls(l.level)}"><span class="t">${clock(l.wall)}</span><span class="src">${esc(l.src)}</span>${esc(l.text)}</div>`).join("")
+    || `<p class="hint" style="padding:8px">Nothing yet. Programs started with the "Start simulation" button write their messages here.</p>`;
+  if (atBottom) f.scrollTop = f.scrollHeight;
+}
+$("lg-q").oninput = renderLogs; $("lg-warn").onchange = renderLogs;
+$("lg-pause").onclick = () => { lgPaused = !lgPaused; $("lg-pause").textContent = lgPaused ? "▶ Resume" : "⏸ Pause"; $("lg-pause").classList.toggle("on", lgPaused); if (!lgPaused) renderLogs(); };
+
+// ================================================================ main loop
+function renderHeader() {
+  const sim = S.sim, ps = $("p-sim"), rs = $("ro-sim"), k = $("p-sim-k");
+  if (sim.busy) { k.textContent = "Simulation"; ps.textContent = "starting…"; rs.className = "ro state warn"; }
+  else if (sim.running) { const p = sim.params || {};
+    k.textContent = p.fdi ? "Simulation, FDI on" : "Simulation, FDI off";
+    ps.textContent = `${p.n} drones, ${p.speed}×`; rs.className = "ro state " + (p.fdi ? "on" : "warn"); }
+  else if (S.connected_sim) { k.textContent = "Simulation"; ps.textContent = "started externally"; rs.className = "ro state on"; }
+  else { k.textContent = "Simulation"; ps.textContent = "stopped"; rs.className = "ro state"; }
+  $("b-stop").disabled = !sim.running; $("b-start").textContent = sim.running ? "Restart" : "Start simulation";
+  $("p-broker-k").textContent = S.mode === "public" ? "Broker public" : "Broker local";
+  $("p-broker").textContent = S.broker ? "connected" : "unreachable"; $("ro-broker").title = S.broker_addr;
+  $("ro-broker").className = "ro state " + (S.broker ? "on" : "bad");
+  $("b-broker").style.display = S.broker || S.mode !== "local" ? "none" : "";
+  if (document.activeElement !== $("s-broker")) $("s-broker").value = S.mode;
+  if (S.t == null) $("p-t").textContent = "–";
+  else { const t = Math.max(0, Math.round(S.t)), h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, sec = t % 60;
+    $("p-t").textContent = `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(sec).padStart(2, "0")}`; }
+  const cov = S.plan ? Math.round(S.plan.coverage * 100) : null;
+  $("p-cov").textContent = cov == null ? "–" : cov + " %"; $("p-cov-bar").style.width = (cov || 0) + "%";
+  $("p-rate").textContent = S.rates ? fmt(S.rates.total_per_s, 0) : "–";
+  renderVictimCount();
+}
+let tickN = 0;
+async function tick() {
+  try {
+    const prevT = S && S.t;
+    S = await api("/api/state");
+    if (prevT != null && S.t != null && S.t < prevT - 1) for (const k in trails) delete trails[k];
+    for (const [d, o] of Object.entries(S.drones)) {
+      const p = o.true || (o.reported && [o.reported[0], o.reported[1], (o.tel && o.tel.baro && o.tel.baro.alt_m) || 0]);
+      if (!p) continue;
+      const tr = trails[d] || (trails[d] = []), last = tr[tr.length - 1];
+      if (p[2] >= 1 && (!last || Math.hypot(last[0] - p[0], last[1] - p[1]) > 2)) tr.push([p[0], p[1]]);
+      if (tr.length > 3000) tr.splice(0, tr.length - 3000);
+    }
+    renderHeader(); renderDrones(); draw();
+    if (stab === "events") renderEvents();
+    if (stab === "victims") renderVictims();
+    if (drawerOpen) {
+      if (tab === "sensors") renderLive();
+      if (tab === "packets") { renderCats(); pollPackets(); }
+    }
+    if (tickN % 2 === 0) pollHistory();
+    pollLogs();
+  } catch (e) { const ps = $("p-sim"); ps.textContent = "panel not responding"; ps.className = "pill bad"; }
+  tickN++;
+  setTimeout(tick, 500);
+}
+(async () => {
+  applySizes(); selectSide(stab); ws.classList.toggle("closed", !drawerOpen);
+  CFG = await api("/api/config");
+  $("thr").textContent = CFG.threshold_c;
+  $("s-n").innerHTML = [0, 1, 2, 3, 4, 5, 6, 7, 8].map(n => `<option value="${n}" ${n === CFG.n_drones ? "selected" : ""}>${n === 0 ? "0 (W1 only)" : n}</option>`).join("");
+  $("s-speed").innerHTML = CFG.speeds.map(v => `<option value="${v}" ${v === (CFG.mode === "public" ? 1 : 5) ? "selected" : ""}>${v}×</option>`).join("");
+  const sc = await api("/api/scenarios");
+  $("s-scen").innerHTML += sc.map(s => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join("");
+  fillTypes(); renderCats(); renderSrcs(); setDrawer(drawerOpen); resize(); tick();   // the drawer requests packets: only after CFG
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,6 @@
+{
+  "name": "SAR GPS (UART)",
+  "author": "sar-fdi",
+  "pins": ["VCC", "GND", "SIM", "TX"],
+  "controls": []
+}

@@ -1,0 +1,5 @@
+name: Thermal stuck
+description: §11.6 – frozen thermal sensor on D2 (without FDI, the victim in its sector is missed)
+duration_s: 1200
+faults:
+  - {drone_id: D2, sensor: thermal, type: stuck, t_start: 200}

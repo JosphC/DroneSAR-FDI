@@ -1,0 +1,6 @@
+{
+  "name": "SAR Baro (I2C 0x76)",
+  "author": "sar-fdi",
+  "pins": ["VCC", "GND", "SDA", "SCL", "SIM"],
+  "controls": []
+}

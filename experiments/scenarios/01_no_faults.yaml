@@ -1,0 +1,4 @@
+name: No faults
+description: §11.1 – false alarm rate over 30 simulated min
+duration_s: 1800
+faults: []

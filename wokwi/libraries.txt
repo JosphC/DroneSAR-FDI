@@ -1,0 +1,5 @@
+# Libraries for the wokwi.com web simulator (the "Library Manager" tab)
+PubSubClient
+ArduinoJson
+Adafruit SSD1306
+Adafruit GFX Library

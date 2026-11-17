@@ -1,0 +1,5 @@
+name: GPS bias +15 m
+description: §11.2 – +15 m GPS bias on x, permanent, on D2
+duration_s: 1200
+faults:
+  - {drone_id: D2, sensor: gps, type: bias, t_start: 200, params: {offset: 15}}

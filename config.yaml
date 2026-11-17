@@ -1,0 +1,192 @@
+# Central FDI-SAR configuration (§10). All numeric constants of the system live here.
+
+seed: 42
+
+# --- MQTT broker (§7, §9) ---
+mqtt:
+  host: localhost
+  port: 1883
+  team: echipa1-40214e                # final prefix: sarswarm/<team>
+  prefix_root: sarswarm
+  keepalive_s: 10
+  qos_telemetry: 0
+  qos_cmd: 1
+  qos_fdi: 0
+  reconnect_min_delay_s: 1
+  reconnect_max_delay_s: 30
+  # Wokwi node (§3.1): public broker by default; with Wokwi for VS Code you can use
+  # the local broker via the private gateway: host.wokwi.internal
+  wokwi_host: broker.hivemq.com
+  wokwi_port: 1883
+
+# --- Wokwi node (Stage 7) ---
+wokwi:
+  drone_ids: [W1]               # 1..3 virtual drones on the same ESP32
+  base_xy_m: [25.0, 0.0]        # base of the first Wokwi drone; the next ones at start_spacing_m along x
+  wifi_ssid: Wokwi-GUEST
+  pot_anomaly_threshold: 0.05   # potentiometer > 5% ⇒ manual baro anomaly
+  pot_anomaly_max_m: 10.0       # baro bias at maximum potentiometer
+  display_period_s: 0.5
+
+# --- Simulation clock (§16.5) ---
+sim:
+  time_scale: 1.0               # 1.0 = real time; ignored in fast mode
+  fast: false                   # true = no sleep, steps as fast as possible
+  dt_s: 0.1                     # physics integration step
+  duration_s: 1800              # default duration of an experiment
+
+# --- Swarm ---
+swarm:
+  n_drones: 5
+  id_prefix: D
+  base_xy_m: [0.0, 0.0]
+  max_speed_mps: 5.0
+  max_climb_mps: 2.0
+  cruise_alt_m: 30.0
+  battery_drain_pct_per_s: 0.02
+  start_spacing_m: 5.0           # drones start at base, lined up along x
+  arrival_tol_m: 1.0            # horizontal arrival
+  arrival_tol_z_m: 0.01         # vertical arrival: the target altitude is reached exactly (altitude hold)
+  velocity_noise_mps: 0.1       # disturbance (wind) on top of the commanded velocity
+  coordinate: true              # false = the dispatcher only observes (no commands)
+  allocation: lawnmower         # the only one implemented (DECISIONS D-43)
+  start_delay_s: 1.0            # allocation starts after this time (the drones have announced themselves)
+  cell_done_tol_m: 5.0          # cell done when the estimated position is at the end of the path
+  plan_period_s: 2.0            # minimum plan publishing period
+  clock_sync_tol_s: 30.0        # live: a drone whose clock is offset from the swarm by more than this receives sync_time (D-85)
+  victim_threshold_c: 26.0      # t_max above which a reading is a victim candidate
+  victim_cluster_radius_m: 30.0
+  victim_dispatch_delay_s: 3.0  # after the last observation the confirmation drone is sent
+  victim_search_half_m: 10.0    # the confirmation drone flies a square of ±this around the candidate
+  victim_confirm_timeout_s: 120.0
+  victim_confirm_min_drones: 2
+  victim_confirm_persist_s: 5.0 # fallback with a single available drone
+
+# --- Scenario (§4.2) ---
+scenario:
+  area_m: [500.0, 500.0]
+  grid_cells: [10, 10]          # 50 x 50 m sectors
+  thermal_background_c: [15.0, 20.0]
+  thermal_variation_scale_m: 150.0
+  thermal_n_modes: 3            # number of sinusoidal components of the background
+  n_victims: 2
+  victim_temp_c: [30.0, 37.0]
+  victim_radius_m: 3.0
+  thermal_fov_radius_m: 10.0
+  thermal_pixel_m: 2.0          # resolution of the thermal "image"
+  victim_margin_m: 25.0         # victims are not placed near the edge
+  p0_hpa: 1013.25               # reference pressure
+  pressure_drift_hpa_per_s: 0.0005
+  pressure_drift_period_s: 3600.0  # sinusoidal P_base(t); maximum slope = pressure_drift_hpa_per_s
+
+# --- Telemetry (§3.1, §7) ---
+telemetry:
+  rate_hz: 2.0
+  decimals: 3
+
+# --- Sensors: nominal noise (§4.3) ---
+sensors:
+  gps:
+    sigma_m: 2.0
+    sigma_alt_m: 3.0              # GPS vertical component (gps.alt_m)
+    hdop_nominal: 0.9
+    sats_nominal: 11
+  baro:
+    sigma_alt_m: 0.4
+  thermal:
+    sigma_c: 0.4
+    t_min_physical_c: -10.0
+    t_max_physical_c: 60.0
+
+# --- Fault defaults (§4.4), used when params don't specify them ---
+faults:
+  bias_default: {gps: 15.0, baro: 5.0, thermal: 5.0}
+  drift_rate_default: {gps: 0.2, baro: 0.05, thermal: 0.02}
+  scale_default: 1.2
+  noise_factor: 10.0            # sigma_defect = noise_factor · sigma_nominal
+  spike_prob: 0.1
+  spike_magnitude: {gps: 30.0, baro: 10.0, thermal: 15.0}
+  jump_default_m: 50.0
+  default_channels:             # channels affected by default
+    gps: [x]
+    baro: [alt_m]
+    thermal: [t_max, t_mean]
+
+# --- Dispatcher (§3.3) ---
+dispatcher:
+  history_len: 200              # samples kept per drone
+  summary_period_s: 5.0
+
+# --- FDI (§5) ---
+fdi:
+  enabled: true                 # false = baseline without FDI (§12)
+  window_n: 20                  # sliding window length (samples)
+  gate_z: 3.0                   # |z| above which the references are not updated
+  sigma:                        # nominal σ of each residual (normalization z = r/σ)
+    gps_model: 2.5
+    alt_baro_gps: 3.1
+    baro_dyn: 0.5
+    swarm_baro: 0.5
+    thermal_local: 1.5          # vs the thermal map: includes the background difference between neighboring passes
+    thermal_swarm: 2.0          # fallback: vs the swarm median when the map has no data
+  threshold:
+    z_max: 3.0                  # |z| > z_max
+    k_of_n: [3, 5]              # k exceedances out of n samples
+  cusum:
+    k: 0.5                      # reference drift (in sigma units)
+    h: 8.0                      # decision threshold
+    cap: 16.0                   # cap → recovery in finite time after a fault
+  ewma:
+    enabled: false              # alternative to CUSUM for drift
+    lambda: 0.1
+    L: 3.0
+  variance:
+    ratio_max: 4.0              # window_var(z) / 1
+  stuck:
+    window_n: 10
+    var_ratio_min: 0.01         # window_var(measurement) / σ² ≈ 0
+  timeout:
+    missing_msgs: 4             # missing telemetry periods → dropout
+  persistence_steps: 5          # SUSPECT → FAULTY
+  hysteresis_steps: 20          # RECOVERING → OK
+  gps_ref_alpha: 0.05           # alpha-beta filter for GPS anchoring (§16.3)
+  gps_ref_beta: 0.0             # 0: the model has no systematic wind to estimate
+  baro_ref_alpha: 0.05
+  swarm_neighbor_radius_m: 800.0  # uniform weather over the area ⇒ everyone is "close"
+  swarm_min_peers: 2
+  swarm_smooth_lambda: 0.1
+  peer_max_age_s: 5.0
+  thermal_map_cell_m: 10.0
+  thermal_map_radius_m: 20.0
+  thermal_map_min_samples: 3
+  thermal_map_max_per_cell: 50
+  thermal_self_exclude_s: 20.0  # own samples newer than this are not used in the expectation
+  thermal_min_cells_for_fault: 2  # §16.4
+  thermal_min_travel_m: 30.0    # §16.4: the deviation must persist over a distance
+  thermal_persist_z: 1.0        # §16.4: the deviation "persists" only on samples with |z| ≥ this
+  thermal_phys_range_c: [-10.0, 60.0]
+  classify:
+    lookback_s: 30.0            # the window starts this long before onset; the type is fixed at onset + lookback
+    min_samples: 6
+    spike_frac: 0.3             # below this fraction of exceedances → spike, above → noise
+    noise_mean_max: 3.0         # |mean z| < this many standard errors ⇒ noise, not offset
+    jump_min_m: 30.0            # GPS: offset ≥ → jump, otherwise bias
+    scale_min_range: 5.0        # minimum value range for the scale test
+    drift_sse_ratio: 0.8        # drift only if the ramp model is clearly better than the step
+    drift_t: 4.0                # drift if the residual slope after onset has a t-stat above this threshold
+  gps_max_dr_error_m: 50.0      # return to base if it drifts too much
+  dr_error_growth_mps: 0.1      # assumed growth of the dead-reckoning error
+  dr_sigma_growth: 0.2          # m/√s: σ_DR = k·√(time since last GPS anchoring), added to σ(r_gps_model)
+  reanchor_z: 2.0               # end of a step-like GPS fault: |z| below this ...
+  reanchor_samples: 6           # ... for this many samples ⇒ re-anchor to GPS
+  boot_window_s: 2.0            # first message below this t ⇒ the drone started from the ground at t = 0
+  maneuver_dv_mps: 1.0          # commanded velocity change considered a maneuver
+  maneuver_alpha: 0.3           # fast re-anchoring of the GPS and baro references after a maneuver
+  maneuver_samples: 4
+  level_snap_m: 2.5             # snap z_DR to level flight; ≥ 2·max_climb·(1/rate) = the maximum integration error
+
+# --- Logging ---
+logging:
+  dir: logs
+  csv: true
+  level: INFO

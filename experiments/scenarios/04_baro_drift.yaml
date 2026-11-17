@@ -1,0 +1,5 @@
+name: Baro drift 0.05 m/s
+description: §11.4 – barometric drift of 0.05 m/s, permanent, on D4
+duration_s: 1200
+faults:
+  - {drone_id: D4, sensor: baro, type: drift, t_start: 200, params: {rate_m_per_s: 0.05}}

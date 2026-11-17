@@ -1,0 +1,9 @@
+name: Wokwi node with a live-injected fault
+description: >
+  §11.11 – run manually (wokwi/README.md §4): Python swarm + Wokwi node W1 in real time;
+  the fault below is sent over MQTT on <prefix>/sim/fault during the run
+  (or with the potentiometer). Cannot run fast-forward.
+manual: true
+duration_s: 600
+faults:
+  - {drone_id: W1, sensor: baro, type: drift, params: {rate_m_per_s: 0.2}}

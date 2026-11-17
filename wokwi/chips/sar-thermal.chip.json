@@ -1,0 +1,6 @@
+{
+  "name": "SAR Thermal (SPI)",
+  "author": "sar-fdi",
+  "pins": ["VCC", "GND", "SCK", "MOSI", "MISO", "CS", "SIM"],
+  "controls": []
+}

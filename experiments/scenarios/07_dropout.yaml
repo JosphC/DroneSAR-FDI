@@ -1,0 +1,5 @@
+name: Total dropout
+description: §11.7 – total and permanent loss of D5's telemetry
+duration_s: 1200
+faults:
+  - {drone_id: D5, sensor: all, type: dropout, t_start: 200}

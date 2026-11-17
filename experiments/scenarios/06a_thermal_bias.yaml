@@ -1,0 +1,5 @@
+name: Thermal bias +5 °C
+description: §11.6 – +5 °C thermal bias on D2 (its sector contains a victim at seed 42)
+duration_s: 1200
+faults:
+  - {drone_id: D2, sensor: thermal, type: bias, t_start: 200, params: {offset: 5}}

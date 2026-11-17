@@ -1,0 +1,7 @@
+name: Multiple faults on different drones
+description: §11.8 – GPS jump on D1, baro bias on D3, thermal bias +12 °C on D5, simultaneously
+duration_s: 1200
+faults:
+  - {drone_id: D1, sensor: gps, type: jump, t_start: 200, duration: 60, params: {offset: 50}}
+  - {drone_id: D3, sensor: baro, type: bias, t_start: 220, params: {offset: 5}}
+  - {drone_id: D5, sensor: thermal, type: bias, t_start: 240, params: {offset: 12}}
