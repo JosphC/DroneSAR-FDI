@@ -28,6 +28,8 @@ SENSOR_STREAMS = {"gps": ("gps_model_x", "gps_model_y", "alt_baro_gps"),
                   "thermal": ("thermal_local", "thermal_swarm")}
 # streams whose σ is dominated by real spatial variation, not noise: gross errors only
 THRESHOLD_ONLY = {"thermal_swarm": ("threshold",)}
+# streams without which a sensor's health cannot be judged (thermal_swarm only catches gross errors)
+OBSERVED_BY = {"thermal": ("thermal_local",)}
 # stream → the sensor whose primary stream it is (first match, as in PRIMARY_STREAMS order)
 STREAM_SENSOR: dict[str, str] = {}
 for _sensor, _streams in PRIMARY_STREAMS.items():
@@ -124,6 +126,17 @@ class FdiEngine:
                 changes.append(self.output(did, LINK))
         return changes
 
+    def link_lost(self, drone: str, now: float) -> list[dict[str, Any]]:
+        """The drone announced `offline` (Last Will on a crash, or a clean stop): the link is lost now,
+        without waiting for the telemetry timeout. It recovers as after a timeout, once telemetry resumes."""
+        d = self.drones.get(drone)
+        sm = d.sm[LINK] if d else None
+        if sm is None or sm.state == FAULTY:
+            return []
+        sm.force(FAULTY, now)
+        sm.fault_type, sm.confidence = "dropout", 1.0
+        return [self.output(drone, LINK)]
+
     def process(self, msg: dict[str, Any], now: float) -> tuple[dict[str, Any], list[dict[str, Any]]]:
         did = msg["drone_id"]
         d = self.drones.get(did)
@@ -167,6 +180,12 @@ class FdiEngine:
         for s in SENSORS:
             ev = evidence[s]
             sm = d.sm[s]
+            if not ev.active and any(res[st] is None for st in OBSERVED_BY.get(s, ())):
+                # No evidence, but also no way to see any: over ground that no trusted drone has mapped yet,
+                # the thermal residual is unavailable. Absence of evidence is not evidence of absence, so the
+                # state is held: otherwise a confirmed fault decays to OK (and the faulty camera is trusted
+                # again), and a SUSPECT episode restarts later with a too-late onset.
+                continue
             immediate = bool(set(ev.reasons) & {"stuck", "phys", "null"})
             can_confirm = s != "thermal" or (len(d.ep_cells) >= self.f["thermal_min_cells_for_fault"]
                                               and d.ep_travel >= self.f["thermal_min_travel_m"])
@@ -185,9 +204,12 @@ class FdiEngine:
             if changed:
                 changes.append(self.output(did, s))
                 if s == "thermal" and sm.state == FAULTY:
-                    # All of the drone's contributions leave the map: a drift contaminates them
-                    # from before the detected onset, and the real start time is unknown.
-                    self.gen.map.purge(did, float("-inf"))
+                    # The drone's recent contributions leave the map: a drift contaminates them from before
+                    # the detected onset, and the real start time is unknown, so the margin is two
+                    # classification windows. Older ones stay: purging everything left a lone drone (the
+                    # Wokwi node) with an empty map, so once repaired its sensor could never be seen healthy.
+                    since = float("-inf") if sm.t_onset is None else sm.t_onset - 2 * self.f["classify"]["lookback_s"]
+                    self.gen.map.purge(did, since)
 
         record = {"t": msg["t"], "now": now, "drone_id": did, "r": rec_r,
                   "flags": {s: "".join(k[0].upper() for k, a in fl.items() if a)
@@ -253,7 +275,12 @@ class FdiEngine:
         sm = d.sm[sensor]
         t0 = (sm.t_onset if sm.t_onset is not None else 0.0) - self.f["classify"]["lookback_s"]
         best, best_score = [], -1.0
-        for s in PRIMARY_STREAMS[sensor]:
+        # Threshold-only streams (thermal_swarm: vs the swarm median, whose level follows the background of
+        # each area) are a fallback: their spatial structure would read as a ramp and bias the type.
+        streams = PRIMARY_STREAMS[sensor]
+        if any(x[0] >= t0 for s in streams if s not in THRESHOLD_ONLY for x in d.hist[s]):
+            streams = tuple(s for s in streams if s not in THRESHOLD_ONLY)
+        for s in streams:
             h = [x for x in d.hist[s] if x[0] >= t0]
             if h:
                 score = sum(abs(x[2]) for x in h) / len(h)

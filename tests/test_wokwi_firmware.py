@@ -320,3 +320,35 @@ def test_sync_time_moves_mission_clock(harness):
     after = [t for t in ts if t > 1.0]
     assert after[0] == pytest.approx(900.5) and after == pytest.approx([900.5 + 0.5 * k for k in range(len(after))])
     assert len(after) == 3                                     # the command is applied at the 1.1 s step, 1.9 s remain
+
+
+def test_operator_victims_follow_python_world(harness, cfg42):
+    """Victims placed from the panel (<prefix>/sim/victim) reach the board too: its thermal field matches
+    the Python world after the same add / remove / clear commands, with the same victim ids."""
+    import copy
+    sim = SwarmSim(cfg42, 1)
+    sc = sim.scenario
+    base = copy.deepcopy(sc.victims)
+    p_add = (120.0, 80.0)
+    add = {"cmd": "add", "x": p_add[0], "y": p_add[1], "temp_c": 34.0}
+    add_default = {"cmd": "add", "x": 300, "y": 40}                      # integer coords, default temperature
+    script = [f"MSG {PREFIX}/sim/victim {json.dumps(add)}", f"MSG {PREFIX}/sim/victim {json.dumps(add_default)}",
+              f"THERMAL {p_add[0]} {p_add[1]}", "THERMAL 300 40",
+              f"MSG {PREFIX}/sim/victim " + json.dumps({"cmd": "remove", "id": len(base)}),
+              f"THERMAL {p_add[0]} {p_add[1]}", "THERMAL 300 40",
+              f"MSG {PREFIX}/sim/victim " + json.dumps({"cmd": "clear"}),
+              f"THERMAL {base[0].x} {base[0].y}"]
+    out = [l for l in run_fw(harness, script) if not l.startswith("PUB")]
+    fw = [[float(v) for v in l.split()] for l in out if len(l.split()) == 2]
+
+    lo, hi = cfg42["scenario"]["victim_temp_c"]
+    sc.add_victim(*p_add, 34.0)
+    sc.add_victim(300.0, 40.0, (lo + hi) / 2.0)
+    assert fw[0] == pytest.approx(sc.thermal_view(*p_add), abs=2e-3)
+    assert fw[1] == pytest.approx(sc.thermal_view(300.0, 40.0), abs=2e-3)
+    assert sc.remove_victim(len(base))                                    # the first added victim
+    assert fw[2] == pytest.approx(sc.thermal_view(*p_add), abs=2e-3)
+    assert fw[3] == pytest.approx(sc.thermal_view(300.0, 40.0), abs=2e-3)
+    sc.victims = []
+    assert fw[4] == pytest.approx(sc.thermal_view(base[0].x, base[0].y), abs=2e-3)
+    assert fw[0][0] > cfg42["swarm"]["victim_threshold_c"] > fw[2][0]   # seen, then gone

@@ -39,6 +39,9 @@ static const float VICTIM_X[] = {473.482663f, 197.503922f};
 static const float VICTIM_Y[] = {363.415065f, 285.683896f};
 static const float VICTIM_T[] = {31.0526683f, 31.2282089f};
 #define VICTIM_RADIUS_M 3.0f
+#define VICTIM_TEMP_DEFAULT 33.5f
+#define AREA_W_M 500.0f
+#define AREA_H_M 500.0f
 #define FOV_RADIUS_M 10.0f
 #define PIXEL_M 2.0f
 #define P0_HPA 1013.25f

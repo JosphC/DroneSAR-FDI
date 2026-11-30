@@ -40,6 +40,8 @@ class Agent:
     confirming: int | None = None       # id of the candidate to confirm
     done: bool = False                  # queue exhausted, returned to base
     gps_dr_since: float | None = None
+    mismatch_since: float | None = None  # reported mode ≠ commanded mode since (lost command)
+    last_resync: float | None = None
 
 
 @dataclass
@@ -95,8 +97,10 @@ class Coordinator:
         self.log_event("agent_join", now, drone_id=drone_id)
         if self.started:
             a = self.agents[drone_id]
-            a.queue = steal_for(drone_id, self._queues())
-            self._next_cell(a, now)
+            a.queue = self._take_over(a)
+            self._adopt_orphans(now)
+            if a.current is None:
+                self._next_cell(a, now)
 
     def _queues(self) -> dict[str, list[Cell]]:
         return {d: a.queue for d, a in self.agents.items() if self._available(a)}
@@ -167,9 +171,10 @@ class Coordinator:
         log.info("swarm: %s withdrawn (%s), %d cells redistributed", drone_id, reason, len(cells))
 
     def _rejoin(self, a: Agent, now: float) -> None:
-        """A drone withdrawn only because of the link rejoins the swarm once the link is OK again
-        (after hysteresis). Otherwise a short interruption (e.g. the Wokwi board paused or
-        the public broker disconnecting it) would remove it from the mission for good (D-82)."""
+        """A withdrawn drone rejoins the swarm once the reason no longer holds: the link is OK again (after
+        hysteresis), or the sensor that failed has been repaired and is seen healthy again. Otherwise a short
+        interruption (e.g. the Wokwi board paused or the public broker disconnecting it) or a repaired sensor
+        would remove it from the mission for good (D-82)."""
         bad = [s for s in CRITICAL if self.fdi is not None and self.fdi.status(a.drone_id, s) in BAD]
         thermal_bad = self.fdi is not None and self.fdi.status(a.drone_id, "thermal") == "FAULTY"
         if thermal_bad or len(bad) >= 2:
@@ -177,15 +182,43 @@ class Coordinator:
             a.retired = "+".join(bad) if not thermal_bad else "thermal"
             self.log_event("agent_rejoin_refused", now, drone_id=a.drone_id, reason=a.retired)
             return
+        was = a.retired
         a.retired = None
         a.done = False
         a.degraded = bool(set(bad) & {"gps", "baro"})
         a.gps_dr_since = now if "gps" in bad else None
-        a.queue = steal_for(a.drone_id, self._queues())
-        self.log_event("agent_rejoined", now, drone_id=a.drone_id, cells=len(a.queue))
-        log.info("swarm: %s back after link loss (%d cells taken over)", a.drone_id, len(a.queue))
-        self._next_cell(a, now)
+        a.queue = self._take_over(a)
+        self._adopt_orphans(now)
+        self.log_event("agent_rejoined", now, drone_id=a.drone_id, cells=len(a.queue) + (a.current is not None),
+                       was=was)
+        log.info("swarm: %s back in the mission after %s (%d cells taken over)", a.drone_id, was,
+                 len(a.queue) + (a.current is not None))
+        if a.current is None:
+            self._next_cell(a, now)
         self.dirty = True
+
+    def _take_over(self, a: Agent) -> list[Cell]:
+        """Cells for a newcomer or a returning drone: the final half of the longest queue, a contiguous run
+        of the serpentine. It is flown from the end nearest to the drone: taken in the donor's order, the
+        Wokwi node flew ~400 m straight over its own cells (1,0)…(1,7) to start at (1,8) on the far side."""
+        cells = steal_for(a.drone_id, self._queues())
+        pos = a.pos or self.base
+        if len(cells) > 1 and math.dist(pos, self.grid.center(cells[-1])) < math.dist(pos, self.grid.center(cells[0])):
+            cells.reverse()
+        return cells
+
+    def _orphans(self) -> list[Cell]:
+        """Pending cells in nobody's queue: left behind when a drone was withdrawn while no other drone
+        could take them (e.g. a lone Wokwi node losing its link, or every drone withdrawn at once)."""
+        held = {c for a in self.agents.values() for c in a.queue} | \
+               {a.current for a in self.agents.values() if a.current is not None}
+        return [c for c, st in self.cells.items() if st == PENDING and c not in held]
+
+    def _adopt_orphans(self, now: float) -> None:
+        orphans = self._orphans()
+        if orphans:
+            moved = self._redistribute(orphans, now)
+            self.log_event("orphans_adopted", now, reassigned=moved)
 
     def _redistribute(self, cells: list[Cell], now: float) -> dict[str, str]:
         # Drones that have finished their queue (returned to base) also receive cells: otherwise, if
@@ -223,10 +256,40 @@ class Coordinator:
         a.pos = pos or a.pos
         if a.pos is None:
             return
+        self._reconcile(a, msg.get("mode"), now)
         if a.current is not None and a.path_end is not None and \
                 math.dist(a.pos, a.path_end) <= self.sw["cell_done_tol_m"]:
             self._complete_cell(a, now)
         self._observe_thermal(a, msg, now)
+
+    def _reconcile(self, a: Agent, reported: str | None, now: float) -> None:
+        """Re-sends the last command when the drone's reported mode keeps disagreeing with it.
+
+        A command sent while the drone is disconnected is lost: the Wokwi board reconnects with a
+        clean MQTT session and subscribes to its commands only after announcing `online`. Withdrawn
+        meanwhile, it kept flying its old route while the plan showed it returning to base."""
+        expected = a.mode
+        if reported is None or reported == expected or (expected == "RTB" and reported == "IDLE") \
+                or a.confirming is not None:
+            a.mismatch_since = None
+            return
+        wait = self.sw.get("cmd_resync_s", 3.0)
+        if a.mismatch_since is None:
+            a.mismatch_since = now
+        if now - a.mismatch_since < wait or (a.last_resync is not None and now - a.last_resync < wait):
+            return
+        if expected == "RTB":
+            self.send(a.drone_id, {"cmd": "set_mode", "mode": "RTB"})
+            self.send(a.drone_id, {"cmd": "return_to_base"})
+        elif a.current is not None:
+            self.send(a.drone_id, {"cmd": "set_mode", "mode": expected})
+            self.send(a.drone_id, {"cmd": "set_target",
+                                   "waypoints": cell_path(self.grid, a.current, self.fov, self.z, a.pos)})
+        else:
+            return
+        a.last_resync = now
+        self.log_event("cmd_resync", now, drone_id=a.drone_id, expected=expected, reported=reported)
+        log.info("swarm: %s reports %s instead of %s → command re-sent", a.drone_id, reported, expected)
 
     def _complete_cell(self, a: Agent, now: float) -> None:
         c = a.current
@@ -288,23 +351,40 @@ class Coordinator:
         if sensor == "link":
             if status == "FAULTY":
                 self.retire(did, "link", now)
-            elif status == "OK" and a.retired == "link":
-                self._rejoin(a, now)
-            return
-        if sensor == "thermal" and status == "FAULTY":
+                return
+        elif sensor == "thermal" and status == "FAULTY":
             # a drift starts before the detected onset: margin = the classification window
             self._invalidate_thermal(did, change["t_onset"] - self.cfg["fdi"]["classify"]["lookback_s"], now)
             self.retire(did, "thermal", now)
             return
-        bad = [s for s in CRITICAL if self.fdi.status(did, s) in BAD]
-        if len(bad) >= 2:
-            self.retire(did, "+".join(bad), now)
-            return
-        if a.retired is None:
-            a.degraded = bool(set(bad) & {"gps", "baro"})
-            a.gps_dr_since = (a.gps_dr_since or now) if "gps" in bad else None
-            if a.current is not None:
-                self._set_mode(a, self._work_mode(a))
+        else:
+            bad = [s for s in CRITICAL if self.fdi.status(did, s) in BAD]
+            if len(bad) >= 2:
+                self.retire(did, "+".join(bad), now)
+                return
+            if a.retired is None:
+                a.degraded = bool(set(bad) & {"gps", "baro"})
+                a.gps_dr_since = (a.gps_dr_since or now) if "gps" in bad else None
+                if a.current is not None:
+                    self._set_mode(a, self._work_mode(a))
+        if status == "OK" and a.retired is not None and self._withdrawal_resolved(a):
+            self._rejoin(a, now)
+
+    def _withdrawal_resolved(self, a: Agent) -> bool:
+        """The reason a drone was withdrawn no longer holds (e.g. a sensor repaired and seen healthy
+        again by FDI, after hysteresis). Before, only a link loss could end: a drone withdrawn for a
+        sensor stayed parked at base for the rest of the mission even once repaired."""
+        st = (lambda s: self.fdi.status(a.drone_id, s)) if self.fdi is not None else (lambda s: "OK")
+        if st("link") != "OK":
+            return False
+        reason = a.retired or ""
+        if reason == "thermal":
+            return st("thermal") == "OK"
+        if reason == "gps_dr_limit":
+            return st("gps") == "OK"
+        if "+" in reason:
+            return sum(st(s) in BAD for s in CRITICAL) < 2
+        return reason == "link"
 
     def _invalidate_thermal(self, did: str, t_onset: float, now: float) -> None:
         """§6: cells covered by the drone after the thermal fault onset become unverified."""

@@ -144,6 +144,11 @@ class PanelState:
         self.events: deque[dict[str, Any]] = deque(maxlen=60)
         self._victim_status: dict[int, str] = {}
         self._rx: dict[str, dict[str, Any]] = {}       # drone → last seq, lost messages, arrival time
+        # The Wokwi node is an external board: it stays listed even while offline or before it has sent
+        # anything (its retained status is enough), placed at its last known position or else at its base.
+        wk, spacing = cfg["wokwi"], cfg["swarm"]["start_spacing_m"]
+        self.wokwi_base = {d: [wk["base_xy_m"][0] + i * spacing, wk["base_xy_m"][1]]
+                           for i, d in enumerate(wk["drone_ids"])}
 
     def now(self) -> float | None:
         return None if self.truth is None else self.truth.get("t")
@@ -214,14 +219,18 @@ class PanelState:
             truth_drones = (self.truth or {}).get("drones", {})
             thr = self.cfg["swarm"]["victim_threshold_c"]
             drones = {}
-            for d in sorted(set(self.telemetry) | set(truth_drones)):
+            boards = {d for d in self.wokwi_base if d in self.status}
+            for d in sorted(set(self.telemetry) | set(truth_drones) | boards):
                 m = self.telemetry.get(d, {})
                 tr = truth_drones.get(d, {})
                 gps = m.get("gps") or {}
                 t_max = (m.get("thermal") or {}).get("t_max")
+                reported = [gps.get("x"), gps.get("y")] if gps.get("x") is not None else None
                 drones[d] = {
                     "true": [tr["x"], tr["y"], tr["z"]] if tr else None,
-                    "reported": [gps.get("x"), gps.get("y")] if gps.get("x") is not None else None,
+                    "reported": reported,
+                    "base": self.wokwi_base.get(d) if not tr and reported is None else None,
+                    "seen": d in self.telemetry,
                     "mode": m.get("mode"), "t_max": t_max, "hot": t_max is not None and t_max >= thr,
                     "faults": tr.get("faults", []),
                     "fdi": {s: (self.fdi.get(d, {}).get(s) or {}).get("status", "OK") for s in SENSORS},

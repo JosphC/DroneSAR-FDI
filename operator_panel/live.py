@@ -140,16 +140,42 @@ class SensorHistory:
         self.maxlen = maxlen
         self.data: dict[str, deque[dict[str, Any]]] = {}
         self._last_tel: dict[str, dict[str, Any]] = {}
+        self._truth_ids: set[str] = set()
 
     def telemetry(self, drone: str, msg: dict[str, Any]) -> None:
         with self.lock:
             self._last_tel[drone] = msg
+            if drone not in self._truth_ids:
+                # No ground truth for this drone (the Wokwi board is not in the Python simulator): its charts
+                # are built from its own telemetry, without the true altitude and the GPS error.
+                self._from_telemetry(drone, msg)
+
+    def _from_telemetry(self, drone: str, m: dict[str, Any]) -> None:
+        t = m.get("t")
+        if t is None:
+            return
+        d = self.data.setdefault(drone, deque(maxlen=self.maxlen))
+        if d and t < d[-1]["t"] - 1:
+            d.clear()                                         # the board restarted at t = 0
+        g, b, th = m.get("gps") or {}, m.get("baro") or {}, m.get("thermal") or {}
+        d.append({"t": t, "z": None, "gps_alt": g.get("alt_m"), "baro_alt": b.get("alt_m"),
+                  "t_max": th.get("t_max"), "t_mean": th.get("t_mean"), "gps_err": None,
+                  "battery": m.get("battery_pct"), "faults": [], "src": "tel"})
 
     def truth(self, truth: dict[str, Any]) -> None:
         t = truth.get("t")
         with self.lock:
-            if self.data and t is not None and any(d and d[-1]["t"] > t + 1 for d in self.data.values()):
-                self.data.clear()                             # simulation restarted
+            new_ids = set(truth.get("drones", {})) - self._truth_ids
+            self._truth_ids = set(truth.get("drones", {}))
+            for did in new_ids:
+                # a simulated drone's first message may arrive before the first truth: drop those stand-ins
+                if did in self.data:
+                    kept = [p for p in self.data[did] if p.get("src") != "tel"]
+                    self.data[did] = deque(kept, maxlen=self.maxlen)
+            sim = [self.data[d] for d in self._truth_ids if d in self.data]   # the board keeps its own clock
+            if t is not None and any(d and d[-1]["t"] > t + 1 for d in sim):
+                for d in self._truth_ids:                     # simulation restarted
+                    self.data.pop(d, None)
             for did, tr in truth.get("drones", {}).items():
                 m = self._last_tel.get(did)
                 if m is None or abs(m.get("t", -1) - t) > 1e-6:   # message suppressed (dropout) or out of sync

@@ -284,6 +284,7 @@
         <span class="key"><svg width="12" height="12"><path d="M6 1l5 5-5 5-5-5z" fill="none" stroke="var(--sar)" stroke-width="1.6"/></svg>reported</span>
         <span class="key"><svg width="12" height="12"><path d="M2 2l8 8M10 2l-8 8" stroke="var(--bad)" stroke-width="2"/></svg>false alarm</span>
         <span class="key"><svg width="14" height="14"><circle cx="7" cy="7" r="5.5" fill="none" stroke="var(--esp)" stroke-width="1.6" stroke-dasharray="3 2"/></svg>ESP32 board</span>
+        <span class="key"><svg width="14" height="14"><circle cx="7" cy="7" r="5" fill="none" stroke="var(--ink-3)" stroke-width="1.6" stroke-dasharray="3 2"/></svg>offline (last known position)</span>
       </div>
     </section>
     <div class="split v" id="sp-side" data-split="side" role="separator" aria-orientation="vertical" tabindex="0" aria-label="Drone panel width (left/right arrows)"></div>
@@ -512,14 +513,14 @@ $("b-start").onclick = async () => {
   const r = await api("/api/sim/start", { n: Number($("s-n").value), speed: Number($("s-speed").value),
     fdi: $("s-fdi").checked, scenario: $("s-scen").value || null });
   say(r.ok ? r.text : r.error, !r.ok); $("b-start").disabled = false;
-  for (const k in trails) delete trails[k];
+  for (const k in trails) delete trails[k]; for (const k in gpsRaw) delete gpsRaw[k];
 };
 $("s-broker").onchange = async () => {
   const mode = $("s-broker").value;
   if (mode === "public") $("s-speed").value = "1";
   say("switching broker…");
   const r = await api("/api/broker/mode", { mode }); say(r.ok ? r.text : r.error, !r.ok);
-  for (const k in trails) delete trails[k]; pkItems = []; pkSince = 0; lgSince = 0; lgItems = [];
+  for (const k in trails) delete trails[k]; for (const k in gpsRaw) delete gpsRaw[k]; pkItems = []; pkSince = 0; lgSince = 0; lgItems = [];
 };
 $("b-stop").onclick = async () => { const r = await api("/api/sim/stop", {}); say(r.ok ? r.text : r.error, !r.ok); };
 $("b-broker").onclick = async () => { const r = await api("/api/broker/start", {}); say(r.ok ? r.text : r.error, !r.ok); };
@@ -575,7 +576,7 @@ const VCOLOR = { gasita: "--ok", verificare: "--sar", ratata: "--bad", ignorata:
 const VNAME = { gasita: "found", verificare: "being verified", ratata: "missed", ignorata: "seen, but ignored", respinsa: "rejected", nevazuta: "not seen yet" };
 
 // ================================================================ map
-const cv = $("map"), ctx = cv.getContext("2d"), trails = {};
+const cv = $("map"), ctx = cv.getContext("2d"), trails = {}, gpsRaw = {};
 let geom = null;
 const COLS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 function resize() {
@@ -664,9 +665,19 @@ function draw() {
   }
   const placed = [];
   for (const [d, o] of Object.entries(S.drones)) {
-    const pos = o.true || o.reported;          // the Wokwi node has no "ground truth" in the Python simulator
+    const pos = o.true || o.reported || o.base;   // the Wokwi node has no "ground truth" in the Python simulator
     if (!pos) continue;
     const x = X(pos[0]), y = Y(pos[1]);
+    if (!o.online) {                            // offline: gray, at its last known position (or its base)
+      const gray = css("--ink-3");
+      ctx.setLineDash([3, 2]); ctx.beginPath(); ctx.arc(x, y, 6, 0, 7); ctx.fillStyle = css("--panel"); ctx.fill();
+      ctx.lineWidth = 1.6; ctx.strokeStyle = gray; ctx.stroke(); ctx.setLineDash([]);
+      if (d === drone) { ctx.beginPath(); ctx.arc(x, y, 12, 0, 7); ctx.strokeStyle = css("--ink"); ctx.lineWidth = 2; ctx.stroke(); }
+      let tx = x + 9, ty = y + 13; if (tx + 90 > X(geom.W)) tx = x - 99; if (ty + 9 > Y(0)) ty = y - 15;
+      while (placed.some(([px, py]) => Math.abs(px - tx) < 64 && Math.abs(py - ty) < 16)) ty -= 16;
+      placed.push([tx, ty]); tag(tx, ty, `${d} offline`, gray);
+      continue;
+    }
     ctx.beginPath(); ctx.arc(x, y, fov, 0, 7); ctx.fillStyle = css(o.hot ? "--sar-2" : "--chart-2"); ctx.fill();
     ctx.lineWidth = 1; ctx.strokeStyle = css(o.hot ? "--sar" : "--chart"); ctx.stroke();
     if (o.reported && o.true) {
@@ -697,7 +708,7 @@ function victimAt(px, py) {
 }
 function droneAt(px, py) {
   if (!S) return null; let best = null, bd = 14;
-  for (const [d, o] of Object.entries(S.drones)) { const p = o.true || o.reported; if (!p) continue;
+  for (const [d, o] of Object.entries(S.drones)) { const p = o.true || o.reported || o.base; if (!p) continue;
     const dd = Math.hypot(X(p[0]) - px, Y(p[1]) - py); if (dd < bd) { bd = dd; best = d; } }
   return best;
 }
@@ -758,14 +769,15 @@ function cellOf(x, y) {   // the grid cell in map notation, e.g. C7
 function realFaults(o, s) { return o.faults.filter(f => f.sensor === s || (s === "link" && f.sensor === "all")).map(f => f.type); }
 function renderDrones() {
   const ids = Object.keys(S.drones);
-  if (ids.length && !ids.includes(drone)) pickDrone(ids[0]);   // the first drone, until the operator picks one
+  if (ids.length && !ids.includes(drone)) pickDrone(ids.find(d => S.drones[d].seen) || ids[0]);   // the first drone, until the operator picks one
   const pk = $("pk-drone"), pcur = pk.value;
   if ([...pk.options].length - 1 !== ids.length) { pk.innerHTML = `<option value="">all</option>` + ids.map(d => `<option value="${esc(d)}">${esc(d)}</option>`).join(""); pk.value = pcur; }
   const fr = document.activeElement && document.activeElement.closest && document.activeElement.closest("#drones tr[data-drone]");
   const focused = fr ? fr.dataset.drone : null;   // after redrawing, keyboard focus stays on the same row
   const SN = { gps: "GPS", baro: "BARO", thermal: "CAM", link: "LINK" }, SNAME = { gps: "GPS", baro: "barometer", thermal: "thermal camera", link: "link" };
   $("drones").innerHTML = ids.map(d => { const o = S.drones[d];
-    const lamps = ["gps", "baro", "thermal", "link"].map(s => { const st = o.fdi[s] || "x";
+    const lamps = !o.seen ? `<span class="hint">no data yet: is the board running?</span>`
+      : ["gps", "baro", "thermal", "link"].map(s => { const st = o.fdi[s] || "x";
       return `<span class="lamp s-${cls(st)}" title="${SNAME[s]}: ${esc(SST[st] || st)}">${SN[s]}</span>`; }).join("");
     const real = ["gps", "baro", "thermal", "link"].flatMap(s => realFaults(o, s).map(t => `${SNAME[s]} ${t}`));
     const tm = o.t_max == null ? "–" : `<span class="${o.hot ? "hot" : ""}">${fmt(o.t_max)} °C</span>`;
@@ -936,9 +948,17 @@ async function tick() {
   try {
     const prevT = S && S.t;
     S = await api("/api/state");
-    if (prevT != null && S.t != null && S.t < prevT - 1) for (const k in trails) delete trails[k];
+    if (prevT != null && S.t != null && S.t < prevT - 1) { for (const k in trails) delete trails[k]; for (const k in gpsRaw) delete gpsRaw[k]; }
     for (const [d, o] of Object.entries(S.drones)) {
-      const p = o.true || (o.reported && [o.reported[0], o.reported[1], (o.tel && o.tel.baro && o.tel.baro.alt_m) || 0]);
+      let p = o.true;
+      if (!p && o.reported && o.online) {
+        // no ground truth (Wokwi board): the trail follows the GPS, whose ±2 m noise would draw a zigzag;
+        // a short moving average keeps the trail on the flown path
+        const raw = gpsRaw[d] || (gpsRaw[d] = []), last = raw[raw.length - 1];
+        if (!last || last[0] !== o.reported[0] || last[1] !== o.reported[1]) { raw.push(o.reported); if (raw.length > 4) raw.shift(); }
+        p = [raw.reduce((s, q) => s + q[0], 0) / raw.length, raw.reduce((s, q) => s + q[1], 0) / raw.length,
+             (o.tel && o.tel.baro && o.tel.baro.alt_m) || 0];
+      }
       if (!p) continue;
       const tr = trails[d] || (trails[d] = []), last = tr[tr.length - 1];
       if (p[2] >= 1 && (!last || Math.hypot(last[0] - p[0], last[1] - p[1]) > 2)) tr.push([p[0], p[1]]);
@@ -964,7 +984,12 @@ async function tick() {
   $("s-n").innerHTML = [0, 1, 2, 3, 4, 5, 6, 7, 8].map(n => `<option value="${n}" ${n === CFG.n_drones ? "selected" : ""}>${n === 0 ? "0 (W1 only)" : n}</option>`).join("");
   $("s-speed").innerHTML = CFG.speeds.map(v => `<option value="${v}" ${v === (CFG.mode === "public" ? 1 : 5) ? "selected" : ""}>${v}×</option>`).join("");
   const sc = await api("/api/scenarios");
-  $("s-scen").innerHTML += sc.map(s => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join("");
+  $("s-scen").innerHTML += sc.map(s => `<option value="${esc(s.id)}" data-min="${s.min_drones || 0}">${esc(s.name)}</option>`).join("");
+  // a scenario with faults on D5 needs at least 5 drones: raise the count when it is chosen
+  $("s-scen").onchange = () => {
+    const need = Number($("s-scen").selectedOptions[0].dataset.min || 0), n = Number($("s-n").value);
+    if (n > 0 && n < need) { $("s-n").value = String(need); say(`this scenario needs at least ${need} drones`); }
+  };
   fillTypes(); renderCats(); renderSrcs(); setDrawer(drawerOpen); resize(); tick();   // the drawer requests packets: only after CFG
 })();
 </script>

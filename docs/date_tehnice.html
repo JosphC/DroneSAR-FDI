@@ -1,0 +1,702 @@
+<title>Fișa tehnică DroneSAR-FDI</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: a reference sheet — sticky section index, then dense two/three-column tables grouped by subsystem, values in mono. */
+:root {
+  --bg: #f4f5f3; --panel: #ffffff; --fg: #1b211f; --muted: #5a645f; --line: #d8ddd9; --zebra: #f8f9f7;
+  --hw: #b4621a; --net: #0f7a72; --brain: #3d4fb3; --ui: #8a3f8f; --ex: #5b6b2a;
+  --code-bg: #eef1ee;
+  --display: "Archivo", "Segoe UI", system-ui, sans-serif;
+  --body: "Inter", "Segoe UI", system-ui, sans-serif;
+  --mono: "JetBrains Mono", Consolas, "Courier New", monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #121614; --panel: #1a1f1d; --fg: #e6ebe8; --muted: #9aa5a0; --line: #2e3633; --zebra: #1e2422;
+  --hw: #e39a55; --net: #4cc3b8; --brain: #8f9df0; --ui: #d08ad5; --ex: #b5c770; --code-bg: #202725;
+  color-scheme: dark; } }
+:root[data-theme="dark"] {
+  --bg: #121614; --panel: #1a1f1d; --fg: #e6ebe8; --muted: #9aa5a0; --line: #2e3633; --zebra: #1e2422;
+  --hw: #e39a55; --net: #4cc3b8; --brain: #8f9df0; --ui: #d08ad5; --ex: #b5c770; --code-bg: #202725;
+  color-scheme: dark; }
+
+body { background: var(--bg); color: var(--fg); font-family: var(--body); font-size: 15px; line-height: 1.55; }
+.wrap { max-width: 1080px; margin: 0 auto; padding-block: 36px 80px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+h1, h2, h3 { font-family: var(--display); line-height: 1.2; text-wrap: balance; margin: 0; }
+h1 { font-size: clamp(28px, 4.5vw, 40px); font-weight: 800; }
+h2 { font-size: 21px; font-weight: 700; }
+h3 { font-size: 14px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin: 18px 0 6px; }
+p { margin: 0; max-width: 75ch; }
+.lede { color: var(--muted); font-size: 17px; margin-top: 10px; }
+code { font-family: var(--mono); font-size: 0.88em; background: var(--code-bg); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+pre { font-family: var(--mono); font-size: 13px; line-height: 1.55; background: var(--code-bg); padding: 12px 14px; border-radius: 6px; overflow-x: auto; margin: 0; }
+
+.toc { margin-top: 22px; display: flex; flex-wrap: wrap; gap: 6px; }
+.toc a { font-size: 13px; text-decoration: none; color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; }
+.toc a:hover, .toc a:focus-visible { border-color: var(--c, var(--brain)); color: var(--c, var(--brain)); outline: none; }
+
+section { margin-top: 44px; scroll-margin-top: 12px; }
+.sec-head { display: flex; align-items: baseline; gap: 12px; border-bottom: 2px solid var(--c); padding-bottom: 8px; margin-bottom: 8px; }
+.sec-head span { font-family: var(--mono); font-weight: 600; color: var(--c); }
+.hw { --c: var(--hw); } .net { --c: var(--net); } .brain { --c: var(--brain); } .ui { --c: var(--ui); } .ex { --c: var(--ex); }
+
+.tbl { overflow-x: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { text-align: left; padding: 7px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+tr:last-child td { border-bottom: 0; }
+tbody tr:nth-child(even) td { background: var(--zebra); }
+th { font-family: var(--display); font-weight: 700; font-size: 12.5px; color: var(--muted); background: var(--panel); }
+td.v { font-family: var(--mono); font-size: 13px; overflow-wrap: anywhere; min-width: 7ch; font-variant-numeric: tabular-nums; color: var(--c); font-weight: 600; }
+td.k { font-weight: 500; }
+td.n { color: var(--muted); }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(440px, 1fr)); gap: 0 22px; }
+.grid2 > div { min-width: 0; }
+.note { margin-top: 10px; font-size: 14px; color: var(--muted); max-width: 80ch; }
+@media (max-width: 520px) { .grid2 { grid-template-columns: 1fr; } }
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>Fișa tehnică DroneSAR-FDI</h1>
+    <p class="lede">Toate valorile proiectului într-un singur loc: porturi, adrese, pini, protocoale, frecvențe, praguri. Sursa e <code>config.yaml</code> și codul (<code>sketch.ino</code>, <code>dispatcher/</code>, <code>operator_panel/</code>), la data de 24.11.2026.</p>
+    <nav class="toc" aria-label="Secțiuni">
+      <a class="net" href="#retea">Rețea și MQTT</a>
+      <a class="net" href="#topicuri">Topicuri</a>
+      <a class="hw" href="#placa">Placa și pinii</a>
+      <a class="hw" href="#magistrale">Magistrale</a>
+      <a class="hw" href="#registre">Registre și cadre</a>
+      <a class="hw" href="#periferice">Periferice</a>
+      <a class="brain" href="#timp">Timpi și frecvențe</a>
+      <a class="hw" href="#lume">Lumea și drona</a>
+      <a class="hw" href="#senzori">Senzori și defecte</a>
+      <a class="brain" href="#fdi">FDI</a>
+      <a class="brain" href="#roi">Roi și victime</a>
+      <a class="net" href="#mesaje">Mesaje și comenzi</a>
+      <a class="ui" href="#software">Software și comenzi</a>
+      <a class="ex" href="#rezultate">Rezultate</a>
+    </nav>
+  </header>
+
+  <!-- ================= RETEA ================= -->
+  <section id="retea" class="net">
+    <div class="sec-head"><span>01</span><h2>Rețea și MQTT</h2></div>
+    <div class="grid2">
+      <div>
+        <h3>Brokere</h3>
+        <div class="tbl"><table>
+          <thead><tr><th>Ce</th><th>Valoare</th><th>Observație</th></tr></thead>
+          <tbody>
+          <tr><td class="k">Broker public (Wokwi)</td><td class="v">broker.hivemq.com</td><td class="n">folosit de placă: Wokwi rulează în cloud</td></tr>
+          <tr><td class="k">Broker local</td><td class="v">localhost</td><td class="n">Mosquitto în Docker</td></tr>
+          <tr><td class="k">Port MQTT</td><td class="v">1883</td><td class="n">port standard MQTT, necriptat</td></tr>
+          <tr><td class="k">Transport</td><td class="v">TCP</td><td class="n">livrare ordonată, garantată</td></tr>
+          <tr><td class="k">Versiune protocol</td><td class="v">MQTT 3.1.1</td><td class="n">PubSubClient / paho-mqtt</td></tr>
+          <tr><td class="k">Autentificare</td><td class="v">fără</td><td class="n">allow_anonymous true</td></tr>
+          <tr><td class="k">Criptare (TLS)</td><td class="v">fără</td><td class="n">TLS ar fi pe portul 8883</td></tr>
+          <tr><td class="k">Gateway Wokwi VS Code</td><td class="v">host.wokwi.internal</td><td class="n">alternativă pentru broker local</td></tr>
+          </tbody>
+        </table></div>
+
+        <h3>Docker / Mosquitto</h3>
+        <div class="tbl"><table>
+          <tbody>
+          <tr><td class="k">Imagine</td><td class="v">eclipse-mosquitto:2</td></tr>
+          <tr><td class="k">Nume container</td><td class="v">sar-mosquitto</td></tr>
+          <tr><td class="k">Mapare porturi</td><td class="v">1883:1883</td></tr>
+          <tr><td class="k">Configurare</td><td class="v">mosquitto/mosquitto.conf</td></tr>
+          <tr><td class="k">Persistență</td><td class="v">false</td></tr>
+          <tr><td class="k">Repornire</td><td class="v">unless-stopped</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+      <div>
+        <h3>Parametri de conexiune</h3>
+        <div class="tbl"><table>
+          <thead><tr><th>Ce</th><th>Valoare</th><th>Observație</th></tr></thead>
+          <tbody>
+          <tr><td class="k">Prefix topicuri</td><td class="v">sarswarm/echipa1-40214e</td><td class="n">prefix_root / team</td></tr>
+          <tr><td class="k">Keepalive</td><td class="v">10 s</td><td class="n">ping PINGREQ/PINGRESP</td></tr>
+          <tr><td class="k">Detectare client mort</td><td class="v">15 s</td><td class="n">1,5 × keepalive → Last Will</td></tr>
+          <tr><td class="k">Buffer MQTT (ESP32)</td><td class="v">512 B</td><td class="n">implicit 256 B, prea mic</td></tr>
+          <tr><td class="k">Reconectare ESP32</td><td class="v">la 2 s</td><td class="n">RECONNECT_MS</td></tr>
+          <tr><td class="k">Reconectare Python</td><td class="v">1 → 30 s</td><td class="n">backoff exponențial</td></tr>
+          <tr><td class="k">QoS telemetrie</td><td class="v">0</td><td class="n">cel mult o dată</td></tr>
+          <tr><td class="k">QoS comenzi, status, defecte, victime</td><td class="v">1</td><td class="n">cel puțin o dată, cu PUBACK</td></tr>
+          <tr><td class="k">QoS stare FDI, plan</td><td class="v">0</td><td class="n">retained</td></tr>
+          <tr><td class="k">Clean session (placă)</td><td class="v">da</td><td class="n">comenzile din timpul deconectării se pierd</td></tr>
+          <tr><td class="k">Last Will</td><td class="v">status = offline</td><td class="n">QoS 1, retained</td></tr>
+          </tbody>
+        </table></div>
+
+        <h3>Wi-Fi și panou</h3>
+        <div class="tbl"><table>
+          <tbody>
+          <tr><td class="k">SSID Wi-Fi (Wokwi)</td><td class="v">Wokwi-GUEST</td><td class="n">fără parolă</td></tr>
+          <tr><td class="k">Panou web</td><td class="v">http://localhost:8765</td><td class="n">HTTP, polling</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </div>
+
+    <h3>Client ID-uri (unice per conexiune)</h3>
+    <div class="tbl"><table>
+      <thead><tr><th>Client</th><th>Client ID</th></tr></thead>
+      <tbody>
+      <tr><td class="k">Placa W1</td><td class="v">sar-W1-&lt;MAC hex&gt;</td></tr>
+      <tr><td class="k">Dispecer</td><td class="v">sarswarm/echipa1-40214e/dispatcher</td></tr>
+      <tr><td class="k">Dronă Python</td><td class="v">sarswarm/echipa1-40214e/drone-D1 … drone-D5</td></tr>
+      <tr><td class="k">Simulator (lume, victime)</td><td class="v">sarswarm/echipa1-40214e/sim-operator</td></tr>
+      <tr><td class="k">Panou</td><td class="v">sarswarm/echipa1-40214e/panel-&lt;timestamp&gt;</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <!-- ================= TOPICURI ================= -->
+  <section id="topicuri" class="net">
+    <div class="sec-head"><span>02</span><h2>Topicuri MQTT</h2></div>
+    <p class="note" style="margin:0 0 8px">Toate încep cu <code>sarswarm/echipa1-40214e/</code>. Wildcard: <code>+</code> = un nivel, <code>#</code> = tot restul. Definite în <code>common/topics.py</code>.</p>
+    <div class="tbl"><table>
+      <thead><tr><th>Topic</th><th>De la → la</th><th>QoS</th><th>Retain</th><th>Frecvență</th></tr></thead>
+      <tbody>
+      <tr><td class="v">drone/&lt;id&gt;/telemetry</td><td>dronă → dispecer, panou</td><td class="v">0</td><td>nu</td><td>2 Hz</td></tr>
+      <tr><td class="v">drone/&lt;id&gt;/status</td><td>dronă / broker (Last Will) → dispecer, panou</td><td class="v">1</td><td>da</td><td>la conectare / dispariție</td></tr>
+      <tr><td class="v">drone/&lt;id&gt;/cmd</td><td>dispecer → dronă</td><td class="v">1</td><td>nu</td><td>la nevoie</td></tr>
+      <tr><td class="v">drone/&lt;id&gt;/bus</td><td>W1 → panou, bus_monitor</td><td class="v">0</td><td>nu</td><td>la 5 s</td></tr>
+      <tr><td class="v">fdi/&lt;id&gt;/state</td><td>dispecer → dronă, panou</td><td class="v">0</td><td>da</td><td>la schimbare de stare</td></tr>
+      <tr><td class="v">swarm/plan</td><td>dispecer → panou</td><td class="v">0</td><td>da</td><td>la schimbare, max. 1 / 2 s</td></tr>
+      <tr><td class="v">sim/fault</td><td>panou, experimente → simulatoare</td><td class="v">1</td><td>nu</td><td>la cerere</td></tr>
+      <tr><td class="v">sim/victim</td><td>panou → simulatoare</td><td class="v">1</td><td>nu</td><td>la cerere</td></tr>
+      <tr><td class="v">sim/truth</td><td>simulator Python → doar panou</td><td class="v">0</td><td>nu</td><td>periodic</td></tr>
+      </tbody>
+    </table></div>
+    <div class="grid2">
+      <div>
+        <h3>Abonările plăcii W1</h3>
+        <div class="tbl"><table><tbody>
+          <tr><td class="v">drone/W1/cmd</td><td>QoS 1</td></tr>
+          <tr><td class="v">fdi/W1/state</td><td>QoS 0</td></tr>
+          <tr><td class="v">sim/fault</td><td>QoS 1</td></tr>
+          <tr><td class="v">sim/victim</td><td>QoS 1</td></tr>
+        </tbody></table></div>
+      </div>
+      <div>
+        <h3>Abonările dispecerului și ale panoului</h3>
+        <div class="tbl"><table><tbody>
+          <tr><td class="v">drone/+/telemetry</td><td>dispecer, QoS 0</td></tr>
+          <tr><td class="v">drone/+/status</td><td>dispecer, QoS 1</td></tr>
+          <tr><td class="v">sarswarm/echipa1-40214e/#</td><td>panou, QoS 0 (tot)</td></tr>
+        </tbody></table></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= PLACA ================= -->
+  <section id="placa" class="hw">
+    <div class="sec-head"><span>03</span><h2>Placa și pinii</h2></div>
+    <div class="grid2">
+      <div>
+        <h3>Placa</h3>
+        <div class="tbl"><table><tbody>
+          <tr><td class="k">Placă (Wokwi)</td><td class="v">ESP32 DevKitC V4</td></tr>
+          <tr><td class="k">Procesor</td><td class="v">Xtensa LX6, 2 nuclee, 240 MHz</td></tr>
+          <tr><td class="k">RAM</td><td class="v">~320 KB disponibili</td></tr>
+          <tr><td class="k">Flash</td><td class="v">4 MB</td></tr>
+          <tr><td class="k">Wi-Fi</td><td class="v">2,4 GHz, 802.11 b/g/n</td></tr>
+          <tr><td class="k">Tensiune logică</td><td class="v">3,3 V</td></tr>
+          <tr><td class="k">ADC</td><td class="v">12 biți (0–4095)</td></tr>
+          <tr><td class="k">Sistem de operare</td><td class="v">FreeRTOS (Arduino core)</td></tr>
+          <tr><td class="k">Drone pe o placă</td><td class="v">1–3 (acum: W1)</td></tr>
+        </tbody></table></div>
+      </div>
+      <div>
+        <h3>Adrese I2C</h3>
+        <div class="tbl"><table>
+          <thead><tr><th>Dispozitiv</th><th>Adresă</th></tr></thead>
+          <tbody>
+          <tr><td class="k">Barometru (SAR Baro, tip BMP280)</td><td class="v">0x76</td></tr>
+          <tr><td class="k">Ecran OLED SSD1306</td><td class="v">0x3C</td></tr>
+          <tr><td class="k">MPU6050 (accelerometru + giroscop)</td><td class="v">0x68</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </div>
+
+    <h3>Pinii ESP32</h3>
+    <div class="tbl"><table>
+      <thead><tr><th>GPIO</th><th>Funcție</th><th>Legat la</th><th>Direcție</th></tr></thead>
+      <tbody>
+      <tr><td class="v">16</td><td>UART2 RX</td><td>GPS TX</td><td>intrare</td></tr>
+      <tr><td class="v">17</td><td>UART2 TX (linia HIL)</td><td>pinul SIM al GPS, baro, cameră</td><td>ieșire</td></tr>
+      <tr><td class="v">21</td><td>I2C SDA</td><td>baro, OLED, MPU6050</td><td>bidirecțional</td></tr>
+      <tr><td class="v">22</td><td>I2C SCL</td><td>baro, OLED, MPU6050</td><td>ieșire (ceas)</td></tr>
+      <tr><td class="v">18</td><td>SPI SCK</td><td>cameră termică</td><td>ieșire (ceas)</td></tr>
+      <tr><td class="v">23</td><td>SPI MOSI</td><td>cameră termică</td><td>ieșire</td></tr>
+      <tr><td class="v">19</td><td>SPI MISO</td><td>cameră termică</td><td>intrare</td></tr>
+      <tr><td class="v">5</td><td>SPI CS (activ pe 0)</td><td>cameră termică</td><td>ieșire</td></tr>
+      <tr><td class="v">32</td><td>TRIG sonar</td><td>HC-SR04</td><td>ieșire</td></tr>
+      <tr><td class="v">33</td><td>ECHO sonar</td><td>HC-SR04</td><td>intrare</td></tr>
+      <tr><td class="v">34</td><td>ADC1 (doar intrare)</td><td>potențiometru, cursor</td><td>intrare analogică</td></tr>
+      <tr><td class="v">25</td><td>LED verde (OK)</td><td>prin 220 Ω</td><td>ieșire</td></tr>
+      <tr><td class="v">26</td><td>LED galben (SUSPECT / RECOVERING)</td><td>prin 220 Ω</td><td>ieșire</td></tr>
+      <tr><td class="v">27</td><td>LED roșu (FAULTY)</td><td>prin 220 Ω</td><td>ieșire</td></tr>
+      <tr><td class="v">3V3 / 5V / GND</td><td>alimentare</td><td>toate piesele la 3,3 V; HC-SR04 la 5 V</td><td>—</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <!-- ================= MAGISTRALE ================= -->
+  <section id="magistrale" class="hw">
+    <div class="sec-head"><span>04</span><h2>Magistrale și protocoale</h2></div>
+    <div class="tbl"><table>
+      <thead><tr><th>Parametru</th><th>UART (GPS + HIL)</th><th>I2C (baro, OLED, MPU)</th><th>SPI (cameră)</th></tr></thead>
+      <tbody>
+      <tr><td class="k">Viteză</td><td class="v">115200 baud</td><td class="v">400 kHz (fast mode)</td><td class="v">1 MHz</td></tr>
+      <tr><td class="k">Format</td><td class="v">8N1</td><td class="v">adresă 7 biți + R/W</td><td class="v">mod 0 (CPOL 0, CPHA 0)</td></tr>
+      <tr><td class="k">Ordine biți</td><td>LSB primul (standard UART)</td><td>MSB primul</td><td>MSB primul</td></tr>
+      <tr><td class="k">Fire</td><td>TX, RX (+GND)</td><td>SDA, SCL (+GND)</td><td>SCK, MOSI, MISO, CS (+GND)</td></tr>
+      <tr><td class="k">Mod</td><td>asincron, full-duplex</td><td>sincron, half-duplex, multi-dispozitiv</td><td>sincron, full-duplex</td></tr>
+      <tr><td class="k">Debit util</td><td>~11 520 octeți/s</td><td>~40 KB/s</td><td>~125 KB/s</td></tr>
+      <tr><td class="k">Mesaj tipic</td><td>~45 caractere ≈ 4 ms</td><td>9 octeți ≈ 0,25 ms</td><td>11 octeți ≈ 88 µs</td></tr>
+      <tr><td class="k">Protecție</td><td>checksum XOR NMEA</td><td>ACK/NACK + bit STATUS</td><td>CRC-8 + octet status</td></tr>
+      <tr><td class="k">Timeout citire</td><td class="v">50 ms</td><td>—</td><td>—</td></tr>
+      </tbody>
+    </table></div>
+    <p class="note">8N1 = 8 biți de date, fără paritate, 1 bit de stop; fiecare octet ocupă 10 biți pe fir. Debitele sunt aproximative, fără pauze între octeți.</p>
+  </section>
+
+  <!-- ================= REGISTRE ================= -->
+  <section id="registre" class="hw">
+    <div class="sec-head"><span>05</span><h2>Registre și formate de cadre</h2></div>
+    <div class="grid2">
+      <div>
+        <h3>Barometru (0x76), stil BMP280</h3>
+        <div class="tbl"><table>
+          <thead><tr><th>Registru</th><th>Nume</th><th>Valoare / rol</th></tr></thead>
+          <tbody>
+          <tr><td class="v">0xD0</td><td>CHIP_ID</td><td class="v">0x58</td></tr>
+          <tr><td class="v">0xF3</td><td>STATUS</td><td>bit 0 = 1: măsurătoare nouă</td></tr>
+          <tr><td class="v">0xF4</td><td>CTRL_MEAS</td><td><code>0x27</code> = mod normal (doar memorat)</td></tr>
+          <tr><td class="v">0xF5</td><td>CONFIG</td><td>0x00</td></tr>
+          <tr><td class="v">0xF7–0xFA</td><td>PRESS</td><td>Pa × 256, uint32 big-endian</td></tr>
+          </tbody>
+        </table></div>
+        <p class="note">Citire: <code>W F3</code>, apoi repeated START și <code>R</code> 8 octeți (0xF3…0xFA).</p>
+
+        <h3>MPU6050 (0x68)</h3>
+        <div class="tbl"><table><tbody>
+          <tr><td class="v">0x6B</td><td>PWR_MGMT_1 = 0 (trezire din sleep)</td></tr>
+          <tr><td class="v">0x3B</td><td>ACCEL_XOUT_H, se citesc 6 octeți (X, Y, Z)</td></tr>
+          <tr><td class="v">16384</td><td>LSB pe 1 g (scala ±2 g)</td></tr>
+        </tbody></table></div>
+      </div>
+      <div>
+        <h3>Cadrul SPI al camerei (11 octeți)</h3>
+        <div class="tbl"><table>
+          <thead><tr><th>Octet</th><th>MOSI (ESP32 → cip)</th><th>MISO (cip → ESP32)</th></tr></thead>
+          <tbody>
+          <tr><td class="v">0</td><td>0x01 (READ)</td><td>0xFF (umplutură)</td></tr>
+          <tr><td class="v">1</td><td>0x00</td><td>status: 0xA5 = valid, 0x00 = fără date</td></tr>
+          <tr><td class="v">2–5</td><td>0x00</td><td>t_max, int32 big-endian, m°C</td></tr>
+          <tr><td class="v">6–9</td><td>0x00</td><td>t_mean, int32 big-endian, m°C</td></tr>
+          <tr><td class="v">10</td><td>0x00</td><td>CRC-8 peste octeții 1–9</td></tr>
+          </tbody>
+        </table></div>
+        <p class="note">CRC-8: polinom <code>0x07</code> (x⁸ + x² + x + 1), valoare inițială <code>0x00</code>, fără inversare.</p>
+
+        <h3>Propoziția GPS (UART)</h3>
+<pre>$PSARL,&lt;fix&gt;,&lt;x&gt;,&lt;y&gt;,&lt;alt&gt;,&lt;hdop&gt;,&lt;sats&gt;*HH
+fix: 1 = valid, 0 = fără poziție
+HH: XOR al caracterelor dintre $ și *, în hex</pre>
+
+        <h3>Linia HIL (GPIO 17 → SIM)</h3>
+<pre>$SIM,G,&lt;x&gt;,&lt;y&gt;,&lt;alt&gt;,&lt;hdop&gt;,&lt;sats&gt;
+$SIM,B,&lt;presiune Pa&gt;
+$SIM,T,&lt;t_max&gt;,&lt;t_mean&gt;
+$SIM,&lt;G|B|T&gt;,-        ← senzor fără date</pre>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= PERIFERICE ================= -->
+  <section id="periferice" class="hw">
+    <div class="sec-head"><span>06</span><h2>Periferice și instrumente</h2></div>
+    <div class="tbl"><table>
+      <thead><tr><th>Piesă</th><th>Parametru</th><th>Valoare</th></tr></thead>
+      <tbody>
+      <tr><td class="k">HC-SR04 (sonar)</td><td>puls TRIG</td><td class="v">10 µs</td></tr>
+      <tr><td></td><td>conversie</td><td class="v">58,2 µs/cm (distanța m = µs / 5820)</td></tr>
+      <tr><td></td><td>timeout ECHO</td><td class="v">30 ms</td></tr>
+      <tr><td></td><td>distanță implicită în Wokwi</td><td class="v">120 cm</td></tr>
+      <tr><td></td><td>domeniu real</td><td class="v">2 cm – 4 m</td></tr>
+      <tr><td></td><td>alimentare / ECHO pe placă reală</td><td class="v">5 V → divizor 1 kΩ + 2 kΩ</td></tr>
+      <tr><td class="k">Potențiometru</td><td>prag defect manual</td><td class="v">5 % din cursă</td></tr>
+      <tr><td></td><td>bias maxim pe barometru</td><td class="v">+10 m</td></tr>
+      <tr><td></td><td>valoare inițială (diagram.json)</td><td class="v">0 (scala 0–1023)</td></tr>
+      <tr><td class="k">LED-uri</td><td>rezistență serie</td><td class="v">220 Ω</td></tr>
+      <tr><td></td><td>curent</td><td class="v">≈ 6 mA ((3,3 − 2) / 220)</td></tr>
+      <tr><td class="k">OLED SSD1306</td><td>rezoluție / reîmprospătare</td><td class="v">128 × 64 px / 0,5 s</td></tr>
+      <tr><td class="k">Analizor logic</td><td>canale</td><td class="v">8 (D0–D7)</td></tr>
+      <tr><td></td><td>D0 … D7</td><td class="v">SDA, SCL, SCK, MOSI, MISO, CS, SIM, GPS-TX</td></tr>
+      <tr><td></td><td>buffer</td><td class="v">2 000 000 eșantioane</td></tr>
+      <tr><td></td><td>fișier</td><td class="v">sar-bus.vcd</td></tr>
+      <tr><td class="k">I2C pe placă reală</td><td>pull-up SDA, SCL</td><td class="v">~4,7 kΩ la 3,3 V</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <!-- ================= TIMP ================= -->
+  <section id="timp" class="brain">
+    <div class="sec-head"><span>07</span><h2>Timpi și frecvențe</h2></div>
+    <div class="tbl"><table>
+      <thead><tr><th>Ce</th><th>Valoare</th><th>Echivalent</th></tr></thead>
+      <tbody>
+      <tr><td class="k">Pas de fizică (dt)</td><td class="v">0,1 s</td><td>10 Hz</td></tr>
+      <tr><td class="k">Telemetrie</td><td class="v">2 Hz</td><td>la fiecare 5 pași = 0,5 s</td></tr>
+      <tr><td class="k">OLED + potențiometru + sonar + MPU</td><td class="v">0,5 s</td><td>2 Hz</td></tr>
+      <tr><td class="k">Statistici magistrale (bus)</td><td class="v">5 s</td><td>la 50 de pași</td></tr>
+      <tr><td class="k">Pauză maximă în loop()</td><td class="v">10 ms</td><td>delay()</td></tr>
+      <tr><td class="k">Publicare plan</td><td class="v">max. 1 / 2 s</td><td>doar la schimbare</td></tr>
+      <tr><td class="k">Start alocare celule</td><td class="v">1 s</td><td>după pornire</td></tr>
+      <tr><td class="k">Retrimitere comandă pierdută</td><td class="v">3 s</td><td>mod raportat ≠ mod comandat</td></tr>
+      <tr><td class="k">Sincronizare ceas (sync_time)</td><td class="v">&gt; 30 s</td><td>decalaj față de roi</td></tr>
+      <tr><td class="k">Timeout link (local)</td><td class="v">4 mesaje</td><td>2 s</td></tr>
+      <tr><td class="k">Timeout link (broker public)</td><td class="v">30 mesaje</td><td>15 s</td></tr>
+      <tr><td class="k">Persistență SUSPECT → FAULTY</td><td class="v">5 pași</td><td>2,5 s</td></tr>
+      <tr><td class="k">Histereză RECOVERING → OK</td><td class="v">20 pași</td><td>10 s</td></tr>
+      <tr><td class="k">Fereastră clasificare</td><td class="v">30 s</td><td>înainte de debut</td></tr>
+      <tr><td class="k">Durată implicită experiment</td><td class="v">1800 s</td><td>30 min</td></tr>
+      <tr><td class="k">Viteză ceas</td><td class="v">time_scale 1,0</td><td>timp real; experimentele rulează fast-forward</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <!-- ================= LUME ================= -->
+  <section id="lume" class="hw">
+    <div class="sec-head"><span>08</span><h2>Lumea simulată și drona</h2></div>
+    <div class="grid2">
+      <div>
+        <h3>Zona și scenariul</h3>
+        <div class="tbl"><table><tbody>
+          <tr><td class="k">Sămânță aleatoare (seed)</td><td class="v">42</td></tr>
+          <tr><td class="k">Zona</td><td class="v">500 × 500 m</td></tr>
+          <tr><td class="k">Grilă</td><td class="v">10 × 10 = 100 celule</td></tr>
+          <tr><td class="k">Celulă</td><td class="v">50 × 50 m</td></tr>
+          <tr><td class="k">Treceri pe celulă</td><td class="v">3 (la ~8,3 / 25 / 41,7 m)</td></tr>
+          <tr><td class="k">Distanță între treceri</td><td class="v">≤ 20 m (2 × FOV)</td></tr>
+          <tr><td class="k">Fundal termic</td><td class="v">15–20 °C, 3 sinusoide, scară 150 m</td></tr>
+          <tr><td class="k">Victime în scenariu</td><td class="v">2</td></tr>
+          <tr><td class="k">Temperatură victimă</td><td class="v">30–37 °C (implicit 33,5)</td></tr>
+          <tr><td class="k">Rază victimă (σ gauss)</td><td class="v">3 m</td></tr>
+          <tr><td class="k">Margine fără victime</td><td class="v">25 m</td></tr>
+          <tr><td class="k">Victime max. pe placă</td><td class="v">32</td></tr>
+          <tr><td class="k">FOV cameră</td><td class="v">rază 10 m, pixel 2 m</td></tr>
+          <tr><td class="k">Presiune de referință P0</td><td class="v">1013,25 hPa</td></tr>
+          <tr><td class="k">Variație vreme</td><td class="v">pantă max. 0,0005 hPa/s, perioadă 3600 s</td></tr>
+          <tr><td class="k">Amplitudine vreme</td><td class="v">≈ 0,29 hPa ≈ 2,4 m</td></tr>
+        </tbody></table></div>
+        <p class="note">Formula barometrică: <code>h = 44330 · (1 − (p/P0)^(1/5,255))</code>; lângă sol 1 hPa ≈ 8,3 m.</p>
+      </div>
+      <div>
+        <h3>Drona</h3>
+        <div class="tbl"><table><tbody>
+          <tr><td class="k">Model</td><td class="v">cinematic</td></tr>
+          <tr><td class="k">Viteză orizontală max.</td><td class="v">5 m/s</td></tr>
+          <tr><td class="k">Viteză verticală max.</td><td class="v">2 m/s</td></tr>
+          <tr><td class="k">Altitudine de croazieră</td><td class="v">30 m</td></tr>
+          <tr><td class="k">Toleranță sosire orizontal</td><td class="v">1 m</td></tr>
+          <tr><td class="k">Toleranță sosire vertical</td><td class="v">0,01 m</td></tr>
+          <tr><td class="k">Celulă terminată la</td><td class="v">≤ 5 m de capăt</td></tr>
+          <tr><td class="k">Perturbație (vânt)</td><td class="v">σ 0,1 m/s</td></tr>
+          <tr><td class="k">Consum baterie</td><td class="v">0,02 %/s (1,2 %/min)</td></tr>
+          <tr><td class="k">Waypoint-uri max. (placă)</td><td class="v">16</td></tr>
+          <tr><td class="k">Defecte simultane max. (placă)</td><td class="v">4 / dronă</td></tr>
+          <tr><td class="k">Drone Python</td><td class="v">5 (D1–D5)</td></tr>
+          <tr><td class="k">Baza dronelor Python</td><td class="v">(0, 0), la 5 m una de alta pe x</td></tr>
+          <tr><td class="k">Baza W1</td><td class="v">(25, 0)</td></tr>
+          <tr><td class="k">Moduri</td><td class="v">IDLE, SEARCH, DEGRADED, CONFIRM, RTB</td></tr>
+        </tbody></table></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= SENZORI ================= -->
+  <section id="senzori" class="hw">
+    <div class="sec-head"><span>09</span><h2>Senzori și defecte</h2></div>
+    <div class="grid2">
+      <div>
+        <h3>Zgomot nominal (σ)</h3>
+        <div class="tbl"><table>
+          <thead><tr><th>Senzor</th><th>σ</th></tr></thead>
+          <tbody>
+          <tr><td class="k">GPS x, y</td><td class="v">2,0 m</td></tr>
+          <tr><td class="k">GPS altitudine</td><td class="v">3,0 m</td></tr>
+          <tr><td class="k">GPS HDOP / sateliți</td><td class="v">0,9 / 11</td></tr>
+          <tr><td class="k">Barometru (altitudine)</td><td class="v">0,4 m</td></tr>
+          <tr><td class="k">Cameră (t_max, t_mean)</td><td class="v">0,4 °C</td></tr>
+          <tr><td class="k">Domeniu fizic cameră</td><td class="v">−10 … 60 °C</td></tr>
+          </tbody>
+        </table></div>
+        <h3>Canale afectate implicit</h3>
+        <div class="tbl"><table><tbody>
+          <tr><td class="k">GPS</td><td class="v">x</td></tr>
+          <tr><td class="k">Barometru</td><td class="v">alt_m</td></tr>
+          <tr><td class="k">Cameră</td><td class="v">t_max, t_mean</td></tr>
+        </tbody></table></div>
+      </div>
+      <div>
+        <h3>Defecte: valori implicite</h3>
+        <div class="tbl"><table>
+          <thead><tr><th>Tip</th><th>GPS</th><th>Baro</th><th>Cameră</th></tr></thead>
+          <tbody>
+          <tr><td class="k">bias</td><td class="v">15 m</td><td class="v">5 m</td><td class="v">5 °C</td></tr>
+          <tr><td class="k">drift</td><td class="v">0,2 m/s</td><td class="v">0,05 m/s</td><td class="v">0,02 °C/s</td></tr>
+          <tr><td class="k">spike (mărime)</td><td class="v">30 m</td><td class="v">10 m</td><td class="v">15 °C</td></tr>
+          <tr><td class="k">spike (probabilitate)</td><td class="v" colspan="3">0,1 per eșantion</td></tr>
+          <tr><td class="k">jump</td><td class="v">50 m</td><td>—</td><td>—</td></tr>
+          <tr><td class="k">scale</td><td class="v" colspan="3">× 1,2</td></tr>
+          <tr><td class="k">noise</td><td class="v" colspan="3">10 × σ nominal</td></tr>
+          <tr><td class="k">stuck</td><td colspan="3">îngheață ultima valoare</td></tr>
+          <tr><td class="k">dropout</td><td colspan="3">câmpuri null; „all” = nu se mai trimite telemetria</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= FDI ================= -->
+  <section id="fdi" class="brain">
+    <div class="sec-head"><span>10</span><h2>FDI: parametri</h2></div>
+    <div class="grid2">
+      <div>
+        <h3>Reziduuri și σ de normalizare (z = r / σ)</h3>
+        <div class="tbl"><table>
+          <thead><tr><th>Reziduu</th><th>σ</th><th>Senzor vizat</th></tr></thead>
+          <tbody>
+          <tr><td class="k">gps_model_x / _y</td><td class="v">2,5 m</td><td>GPS</td></tr>
+          <tr><td class="k">alt_baro_gps</td><td class="v">3,1 m</td><td>GPS sau baro</td></tr>
+          <tr><td class="k">baro_dyn</td><td class="v">0,5 m</td><td>baro</td></tr>
+          <tr><td class="k">swarm_baro</td><td class="v">0,5 m</td><td>baro</td></tr>
+          <tr><td class="k">thermal_local</td><td class="v">1,5 °C</td><td>cameră</td></tr>
+          <tr><td class="k">thermal_swarm</td><td class="v">2,0 °C</td><td>cameră (doar prag)</td></tr>
+          </tbody>
+        </table></div>
+
+        <h3>Detectori</h3>
+        <div class="tbl"><table><tbody>
+          <tr><td class="k">Prag |z|</td><td class="v">3,0</td></tr>
+          <tr><td class="k">K din N</td><td class="v">3 din 5</td></tr>
+          <tr><td class="k">CUSUM k / h / plafon</td><td class="v">0,5 / 8 / 16</td></tr>
+          <tr><td class="k">Fereastră varianță</td><td class="v">20 eșantioane</td></tr>
+          <tr><td class="k">Raport varianță max.</td><td class="v">4,0</td></tr>
+          <tr><td class="k">Stuck: fereastră / prag</td><td class="v">10 / var ÷ σ² &lt; 0,01</td></tr>
+          <tr><td class="k">EWMA</td><td class="v">dezactivat (λ 0,1, L 3)</td></tr>
+          <tr><td class="k">Gating referințe</td><td class="v">|z| &gt; 3</td></tr>
+        </tbody></table></div>
+
+        <h3>Mașina de stări</h3>
+        <div class="tbl"><table><tbody>
+          <tr><td class="k">Stări</td><td class="v">OK, SUSPECT, FAULTY, RECOVERING</td></tr>
+          <tr><td class="k">Persistență</td><td class="v">5 pași (2,5 s)</td></tr>
+          <tr><td class="k">Histereză</td><td class="v">20 pași (10 s)</td></tr>
+          <tr><td class="k">„Senzori” urmăriți</td><td class="v">gps, baro, thermal, link</td></tr>
+        </tbody></table></div>
+      </div>
+      <div>
+        <h3>Referințe și roi</h3>
+        <div class="tbl"><table><tbody>
+          <tr><td class="k">Filtru alfa-beta GPS (α / β)</td><td class="v">0,05 / 0</td></tr>
+          <tr><td class="k">α referință baro</td><td class="v">0,05</td></tr>
+          <tr><td class="k">Creștere σ dead-reckoning</td><td class="v">0,2 m/√s</td></tr>
+          <tr><td class="k">Re-ancorare GPS</td><td class="v">|z| &lt; 2 pe 6 eșantioane</td></tr>
+          <tr><td class="k">Manevră</td><td class="v">Δv ≥ 1 m/s → α 0,3, 4 eșantioane</td></tr>
+          <tr><td class="k">Vecini roi: rază / minim</td><td class="v">800 m / 2</td></tr>
+          <tr><td class="k">Vechime max. date vecin</td><td class="v">5 s</td></tr>
+          <tr><td class="k">Istoric dispecer</td><td class="v">200 eșantioane / dronă</td></tr>
+        </tbody></table></div>
+
+        <h3>Harta termică</h3>
+        <div class="tbl"><table><tbody>
+          <tr><td class="k">Celulă hartă</td><td class="v">10 m</td></tr>
+          <tr><td class="k">Rază căutare</td><td class="v">20 m</td></tr>
+          <tr><td class="k">Eșantioane min. / max. per celulă</td><td class="v">3 / 50</td></tr>
+          <tr><td class="k">Excludere eșantioane proprii</td><td class="v">ultimele 20 s</td></tr>
+          <tr><td class="k">Confirmare FAULTY cameră</td><td class="v">≥ 2 celule și ≥ 30 m drum</td></tr>
+          <tr><td class="k">Persistență |z| cameră</td><td class="v">≥ 1,0</td></tr>
+        </tbody></table></div>
+
+        <h3>Clasificare tip defect</h3>
+        <div class="tbl"><table><tbody>
+          <tr><td class="k">Eșantioane minime</td><td class="v">6 (12 pentru drift / scale)</td></tr>
+          <tr><td class="k">Spike vs noise</td><td class="v">&lt; 30 % depășiri → spike</td></tr>
+          <tr><td class="k">Jump vs bias (GPS)</td><td class="v">medie ≥ 30 m → jump</td></tr>
+          <tr><td class="k">Scale</td><td class="v">variație ≥ 5; SSE scală &lt; 0,5 · SSE timp</td></tr>
+          <tr><td class="k">Drift</td><td class="v">t pantă &gt; 4 sau SSE rampă &lt; 0,8 · SSE treaptă</td></tr>
+          <tr><td class="k">Limită GPS pe dead-reckoning</td><td class="v">50 m (crește 0,1 m/s)</td></tr>
+        </tbody></table></div>
+      </div>
+    </div>
+
+    <h3>Matricea de semnături</h3>
+    <div class="tbl"><table>
+      <thead><tr><th></th><th>gps_model</th><th>alt_baro_gps</th><th>baro_dyn</th><th>swarm_baro</th><th>thermal_local</th></tr></thead>
+      <tbody>
+      <tr><td class="k">GPS</td><td class="v">1</td><td class="v">1</td><td>0</td><td>0</td><td>0</td></tr>
+      <tr><td class="k">Barometru</td><td>0</td><td class="v">1</td><td class="v">1</td><td class="v">1</td><td>0</td></tr>
+      <tr><td class="k">Cameră</td><td>0</td><td>0</td><td>0</td><td>0</td><td class="v">1</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <!-- ================= ROI ================= -->
+  <section id="roi" class="brain">
+    <div class="sec-head"><span>11</span><h2>Roi și victime</h2></div>
+    <div class="grid2">
+      <div>
+        <h3>Coordonare</h3>
+        <div class="tbl"><table><tbody>
+          <tr><td class="k">Alocare</td><td class="v">lawnmower (șerpuit)</td></tr>
+          <tr><td class="k">Redistribuire</td><td class="v">cost = încărcare + distanță</td></tr>
+          <tr><td class="k">GPS sau baro FAULTY</td><td class="v">DEGRADED (continuă)</td></tr>
+          <tr><td class="k">Cameră FAULTY</td><td class="v">retragere + re-căutare</td></tr>
+          <tr><td class="k">≥ 2 senzori defecți</td><td class="v">retragere</td></tr>
+          <tr><td class="k">Link FAULTY</td><td class="v">retragere</td></tr>
+          <tr><td class="k">Cameră: celule invalidate</td><td class="v">de la debut − 30 s</td></tr>
+          <tr><td class="k">Hartă: eșantioane șterse</td><td class="v">de la debut − 60 s</td></tr>
+        </tbody></table></div>
+      </div>
+      <div>
+        <h3>Victime</h3>
+        <div class="tbl"><table><tbody>
+          <tr><td class="k">Prag candidat</td><td class="v">t_max &gt; 26 °C</td></tr>
+          <tr><td class="k">Rază de grupare</td><td class="v">30 m</td></tr>
+          <tr><td class="k">Trimitere dronă de confirmare</td><td class="v">la 3 s după ultima observație</td></tr>
+          <tr><td class="k">Pătrat de căutare</td><td class="v">± 10 m</td></tr>
+          <tr><td class="k">Confirmare</td><td class="v">≥ 2 drone diferite</td></tr>
+          <tr><td class="k">O singură dronă disponibilă</td><td class="v">observată 5 s</td></tr>
+          <tr><td class="k">Timeout confirmare</td><td class="v">120 s → respinsă</td></tr>
+          <tr><td class="k">Poziție estimată</td><td class="v">centroid ponderat cu t_max</td></tr>
+        </tbody></table></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= MESAJE ================= -->
+  <section id="mesaje" class="net">
+    <div class="sec-head"><span>12</span><h2>Mesaje și comenzi</h2></div>
+    <div class="grid2">
+      <div>
+        <h3>Telemetrie (JSON, ~300 B, 3 zecimale)</h3>
+        <div class="tbl"><table>
+          <thead><tr><th>Câmp</th><th>Unitate / tip</th></tr></thead>
+          <tbody>
+          <tr><td class="v">drone_id</td><td>text</td></tr>
+          <tr><td class="v">t</td><td>s (timp misiune)</td></tr>
+          <tr><td class="v">seq</td><td>întreg, crescător</td></tr>
+          <tr><td class="v">gps.x, gps.y, gps.alt_m</td><td>m (sistem local)</td></tr>
+          <tr><td class="v">gps.hdop, gps.sats</td><td>— / număr</td></tr>
+          <tr><td class="v">baro.pressure_hpa</td><td>hPa</td></tr>
+          <tr><td class="v">baro.alt_m</td><td>m (cu P0 fix)</td></tr>
+          <tr><td class="v">thermal.t_max, t_mean</td><td>°C</td></tr>
+          <tr><td class="v">cmd_vel.vx, vy, vz</td><td>m/s (comandată)</td></tr>
+          <tr><td class="v">mode</td><td>IDLE / SEARCH / DEGRADED / CONFIRM / RTB</td></tr>
+          <tr><td class="v">battery_pct</td><td>%</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+      <div>
+        <h3>Comenzi (drone/&lt;id&gt;/cmd)</h3>
+        <div class="tbl"><table><tbody>
+          <tr><td class="v">set_target</td><td>listă de waypoint-uri {x, y, z} (max. 16 pe placă)</td></tr>
+          <tr><td class="v">set_mode</td><td>schimbă modul</td></tr>
+          <tr><td class="v">return_to_base</td><td>întoarcere și aterizare</td></tr>
+          <tr><td class="v">sync_time</td><td>{t}: ceasul sare la ora roiului</td></tr>
+          <tr><td class="v">inject_fault</td><td>defect (ca sim/fault)</td></tr>
+          <tr><td class="v">clear_fault</td><td>șterge defectul</td></tr>
+        </tbody></table></div>
+
+        <h3>sim/fault și sim/victim</h3>
+<pre>{"drone_id":"W1","sensor":"baro","type":"bias",
+ "t_start":120,"duration":60,"params":{"offset":5}}
+
+{"cmd":"add","x":210,"y":340,"temp_c":33.5}
+{"cmd":"remove","id":3}   {"cmd":"clear"}</pre>
+
+        <h3>fdi/&lt;id&gt;/state (per senzor)</h3>
+        <div class="tbl"><table><tbody>
+          <tr><td class="v">status</td><td>OK / SUSPECT / FAULTY / RECOVERING</td></tr>
+          <tr><td class="v">fault_type_est</td><td>bias, drift, jump, scale, noise, spike, stuck, dropout</td></tr>
+          <tr><td class="v">confidence</td><td>0,5 – 1,0</td></tr>
+          <tr><td class="v">t_onset / t_detect</td><td>s (debut / confirmare)</td></tr>
+        </tbody></table></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= SOFTWARE ================= -->
+  <section id="software" class="ui">
+    <div class="sec-head"><span>13</span><h2>Software și comenzi de rulare</h2></div>
+    <div class="grid2">
+      <div>
+        <h3>Python (PC)</h3>
+        <div class="tbl"><table><tbody>
+          <tr><td class="k">Versiune</td><td class="v">Python 3.14 (.venv)</td></tr>
+          <tr><td class="k">MQTT</td><td class="v">paho-mqtt ≥ 2.1</td></tr>
+          <tr><td class="k">Calcul</td><td class="v">numpy ≥ 2.1</td></tr>
+          <tr><td class="k">Configurare</td><td class="v">pyyaml ≥ 6.0</td></tr>
+          <tr><td class="k">Grafice</td><td class="v">matplotlib ≥ 3.9</td></tr>
+          <tr><td class="k">Teste</td><td class="v">pytest ≥ 8.0</td></tr>
+        </tbody></table></div>
+        <h3>Firmware (Arduino pe ESP32)</h3>
+        <div class="tbl"><table><tbody>
+          <tr><td class="k">MQTT</td><td class="v">PubSubClient</td></tr>
+          <tr><td class="k">JSON</td><td class="v">ArduinoJson v7</td></tr>
+          <tr><td class="k">Ecran</td><td class="v">Adafruit SSD1306 + Adafruit GFX</td></tr>
+          <tr><td class="k">Magistrale</td><td class="v">Wire (I2C), SPI, HardwareSerial</td></tr>
+          <tr><td class="k">Cipuri custom Wokwi</td><td class="v">C (wokwi-api.h)</td></tr>
+          <tr><td class="k">Teste native</td><td class="v">gcc (MinGW) + stub-uri în tests/host</td></tr>
+        </tbody></table></div>
+      </div>
+      <div>
+        <h3>Comenzi</h3>
+        <div class="tbl"><table><tbody>
+          <tr><td class="k">Panou</td><td class="v">python -m operator_panel</td></tr>
+          <tr><td class="k">Dispecer</td><td class="v">python -m dispatcher.main</td></tr>
+          <tr><td class="k">Drone</td><td class="v">python -m drone_sim.swarm_sim --n 5</td></tr>
+          <tr><td class="k">Broker local</td><td class="v">docker compose up -d</td></tr>
+          <tr><td class="k">params.h</td><td class="v">python -m wokwi.gen_params</td></tr>
+          <tr><td class="k">Monitor magistrale</td><td class="v">python -m wokwi.bus_monitor</td></tr>
+          <tr><td class="k">Decodare VCD</td><td class="v">python -m wokwi.vcd_decode sar-bus.vcd --summary</td></tr>
+          <tr><td class="k">Experimente</td><td class="v">python -m experiments.run_experiment</td></tr>
+          <tr><td class="k">Evaluare</td><td class="v">python -m experiments.evaluate</td></tr>
+          <tr><td class="k">Teste</td><td class="v">pytest</td></tr>
+        </tbody></table></div>
+        <h3>Jurnale</h3>
+        <div class="tbl"><table><tbody>
+          <tr><td class="k">Folder</td><td class="v">logs/&lt;run_id&gt;/</td></tr>
+          <tr><td class="k">Fișiere</td><td class="v">telemetry.jsonl, telemetry.csv, events.jsonl</td></tr>
+          <tr><td class="k">Fluxuri extra</td><td class="v">residuals, fdi, plan</td></tr>
+          <tr><td class="k">Nivel log</td><td class="v">INFO</td></tr>
+        </tbody></table></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= REZULTATE ================= -->
+  <section id="rezultate" class="ex">
+    <div class="sec-head"><span>14</span><h2>Rezultate măsurate</h2></div>
+    <div class="tbl"><table>
+      <thead><tr><th>Ce</th><th>Valoare</th></tr></thead>
+      <tbody>
+      <tr><td class="k">Teste automate</td><td class="v">192 trecute</td></tr>
+      <tr><td class="k">Scenarii de experiment</td><td class="v">13 (01–11, cu 06a/b/c)</td></tr>
+      <tr><td class="k">Rulări de experiment</td><td class="v">120 (scenarii × semințe × FDI / baseline)</td></tr>
+      <tr><td class="k">Defecte detectate</td><td class="v">70 / 70</td></tr>
+      <tr><td class="k">Alarme false</td><td class="v">0</td></tr>
+      <tr><td class="k">Optimizare FDI</td><td class="v">−34 % timp de calcul, ieșiri identice</td></tr>
+      <tr><td class="k">Întârziere detecție cameră</td><td class="v">~30 s → ~21 s</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+</div>

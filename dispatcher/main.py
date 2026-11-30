@@ -176,6 +176,8 @@ class Dispatcher:
             if self.store.set_status(drone_id, status):
                 log.info("status %s = %s", drone_id, status)
                 self._log_event("status", self.store.sim_time(), drone_id=drone_id, status=status)
+                if status == "offline" and self.fdi is not None:
+                    self._apply_fdi_changes(self.fdi.link_lost(drone_id, self.now()))
 
 
 def run_dispatcher(cfg: dict[str, Any], duration_s: float | None, time_scale: float) -> None:

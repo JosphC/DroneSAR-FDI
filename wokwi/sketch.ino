@@ -151,14 +151,51 @@ float background_temp(float x, float y) {
   return BG_MID + BG_AMP * s / N_MODES;
 }
 
+// Victims: the scenario's (params.h) plus those placed from the operator panel on <prefix>/sim/victim,
+// numbered like drone_sim/scenario.py (scenario victims 0..N-1, then one id per "add", never reused).
+// A board restart forgets the added victims, as the Python world would.
+#define MAX_VICTIMS 32
+struct Victim { float x, y, t; int id; };
+struct VictimTable {
+  Victim v[MAX_VICTIMS];
+  int n = 0, next_id = 0;
+  VictimTable() { for (int k = 0; k < N_VICTIMS; k++) add(VICTIM_X[k], VICTIM_Y[k], VICTIM_T[k]); }
+  int add(float x, float y, float t) {
+    int id = next_id++;                    // consumed even when full, so ids stay in step with Python
+    if (n >= MAX_VICTIMS) return -1;
+    v[n++] = {fminf(fmaxf(x, 0.0f), AREA_W_M), fminf(fmaxf(y, 0.0f), AREA_H_M), t, id};
+    return id;
+  }
+  bool remove(int id) {
+    for (int k = 0; k < n; k++)
+      if (v[k].id == id) { for (int j = k + 1; j < n; j++) v[j - 1] = v[j]; n--; return true; }
+    return false;
+  }
+} world;
+
 float temperature_at(float x, float y) {
   float bg = background_temp(x, y), bump = 0;
-  for (int v = 0; v < N_VICTIMS; v++) {
-    float d2 = (x - VICTIM_X[v]) * (x - VICTIM_X[v]) + (y - VICTIM_Y[v]) * (y - VICTIM_Y[v]);
-    float b = (VICTIM_T[v] - bg) * expf(-d2 / (2.0f * VICTIM_RADIUS_M * VICTIM_RADIUS_M));
+  for (int k = 0; k < world.n; k++) {
+    const Victim& w = world.v[k];
+    float d2 = (x - w.x) * (x - w.x) + (y - w.y) * (y - w.y);
+    float b = (w.t - bg) * expf(-d2 / (2.0f * VICTIM_RADIUS_M * VICTIM_RADIUS_M));
     if (b > bump) bump = b;
   }
   return bg + bump;
+}
+
+void handle_victim_cmd(JsonVariantConst c) {
+  const char* name = c["cmd"] | "";
+  if (!strcmp(name, "add") && !c["x"].isNull() && !c["y"].isNull()) {
+    float t = c["temp_c"].isNull() ? VICTIM_TEMP_DEFAULT : c["temp_c"].as<float>();
+    int id = world.add(c["x"].as<float>(), c["y"].as<float>(), t);
+    Serial.printf("victim #%d added at (%.0f, %.0f), %.1f C\n", id, c["x"].as<float>(), c["y"].as<float>(), t);
+  } else if (!strcmp(name, "remove") && !c["id"].isNull()) {
+    if (world.remove(c["id"].as<int>())) Serial.printf("victim #%d removed\n", c["id"].as<int>());
+  } else if (!strcmp(name, "clear")) {
+    world.n = 0;
+    Serial.println("all victims removed");
+  }
 }
 
 void thermal_view(float x, float y, float& t_max, float& t_mean) {
@@ -524,6 +561,10 @@ void on_message(char* t, byte* payload, unsigned int len) {
   JsonDocument doc;
   if (deserializeJson(doc, payload, len)) return;
   String tp(t), prefix(MQTT_PREFIX);
+  if (tp == prefix + "/sim/victim") {
+    handle_victim_cmd(doc.as<JsonVariantConst>());
+    return;
+  }
   if (tp == prefix + "/sim/fault") {
     Drone* d = find_drone(doc["drone_id"] | "");
     if (!d) return;
@@ -552,6 +593,7 @@ void mqtt_connect() {
     mqtt.subscribe((String(MQTT_PREFIX) + "/fdi/" + d.id + "/state").c_str(), 0);
   }
   mqtt.subscribe((String(MQTT_PREFIX) + "/sim/fault").c_str(), 1);
+  mqtt.subscribe((String(MQTT_PREFIX) + "/sim/victim").c_str(), 1);
   Serial.println("MQTT connected");
 }
 

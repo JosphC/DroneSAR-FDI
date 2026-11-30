@@ -134,6 +134,10 @@ def classify(sensor: str, reasons: Iterable[str], hist: list[tuple[float, float,
     # 3) persistent offset: ramp (drift) or step (bias / jump)?
     #    a) after onset the reference is frozen ⇒ a drift shows up as a significant slope;
     #    b) over the whole window: the "hinge" model clearly better than the "step".
+    #    Both need enough samples after onset: with only a handful (e.g. a thermal sensor whose map
+    #    residual comes in bursts separated by unmapped ground) a ramp is fitted to one or two late
+    #    points. Until the data supports a ramp, the simplest explanation (a step) is reported; the
+    #    type is re-estimated as more samples arrive.
     if len(post) >= 2 * c["min_samples"]:
         tp = np.array([h[0] for h in post])
         slope, icpt = np.polyfit(tp - tp[0], rp, 1)
@@ -141,11 +145,11 @@ def classify(sensor: str, reasons: Iterable[str], hist: list[tuple[float, float,
         se = np.sqrt(np.sum(resid ** 2) / (len(rp) - 2) / np.sum((tp - tp.mean()) ** 2))
         if se > 0 and abs(slope) / se > c["drift_t"]:
             return "drift"
-    t = np.array([h[0] for h in hist])
-    r = np.array([h[1] for h in hist])
-    sse_step, sse_hinge = _best_changepoint_sse(t - t[0], r, max(2, c["min_samples"] // 2))
-    if sse_hinge < c["drift_sse_ratio"] * sse_step:
-        return "drift"
+        t = np.array([h[0] for h in hist])
+        r = np.array([h[1] for h in hist])
+        sse_step, sse_hinge = _best_changepoint_sse(t - t[0], r, max(2, c["min_samples"] // 2))
+        if sse_hinge < c["drift_sse_ratio"] * sse_step:
+            return "drift"
     if sensor == "gps":
         return "jump" if abs(rp.mean()) >= c["jump_min_m"] else "bias"
     return "bias"

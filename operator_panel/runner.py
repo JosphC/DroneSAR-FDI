@@ -20,17 +20,32 @@ SCENARIOS = ROOT / "experiments" / "scenarios"
 SPEEDS = (1, 2, 5, 10)
 
 
-def list_scenarios() -> list[dict[str, str]]:
+def min_drones(faults: list[dict[str, Any]], id_prefix: str = "D") -> int:
+    """The number of drones a scenario needs: its faults name drones D1..Dk, so k."""
+    need = 0
+    for f in faults:
+        did = str(f.get("drone_id", ""))
+        if did.startswith(id_prefix) and did[len(id_prefix):].isdigit():
+            need = max(need, int(did[len(id_prefix):]))
+    return need
+
+
+def _load_scenario(p: Path) -> dict[str, Any]:
     import yaml
+    try:
+        return yaml.safe_load(p.read_text(encoding="utf-8")) or {}
+    except (OSError, ValueError):
+        return {}
+
+
+def list_scenarios(id_prefix: str = "D") -> list[dict[str, Any]]:
     out = []
     for p in sorted(SCENARIOS.glob("*.yaml")):
         if p.stem.startswith("11_"):          # the Wokwi scenario is manual
             continue
-        try:
-            name = (yaml.safe_load(p.read_text(encoding="utf-8")) or {}).get("name", p.stem)
-        except (OSError, ValueError):
-            name = p.stem
-        out.append({"id": p.stem, "name": name})
+        sc = _load_scenario(p)
+        out.append({"id": p.stem, "name": sc.get("name", p.stem),
+                    "min_drones": min_drones(sc.get("faults") or [], id_prefix)})
     return out
 
 
@@ -100,6 +115,12 @@ class SimRunner:
             sc_path = SCENARIOS / f"{scenario}.yaml"
             if not sc_path.is_file() or sc_path.parent != SCENARIOS:
                 raise ValueError(f"unknown scenario: {scenario}")
+            # With fewer drones, the simulator stopped at the first fault on a missing drone
+            # (KeyError: 'D5') and the panel was left with no drones.
+            prefix = self.cfg["swarm"]["id_prefix"]
+            need = min_drones(_load_scenario(sc_path).get("faults") or [], prefix)
+            if 0 < n < need:
+                raise ValueError(f"scenario {scenario} has faults on drone {prefix}{need}: choose at least {need} drones")
         with self.lock:
             if self._busy:
                 raise ValueError("the simulation is currently starting or stopping")
@@ -110,11 +131,13 @@ class SimRunner:
             disp = ["dispatcher.main", "--time-scale", f"{speed:g}"] + ([] if fdi else ["--no-fdi"]) + conf
             self.procs["dispatcher"] = self._spawn("dispatcher", disp)
             time.sleep(1.5)                      # the dispatcher listens before the drones appear
-            if n > 0:                            # n = 0: only the Wokwi node
-                swarm = ["drone_sim.swarm_sim", "--n", str(n), "--time-scale", f"{speed:g}"] + conf
-                if sc_path:
-                    swarm += ["--scenario", str(sc_path.relative_to(ROOT))]
-                self.procs["drones"] = self._spawn("drones", swarm)
+            # n = 0 (only the Wokwi node): the simulator still runs, with no drones, as the world that holds
+            # the victims placed from the panel and publishes the ground truth; without it the victim
+            # commands went nowhere and the map stayed empty.
+            swarm = ["drone_sim.swarm_sim", "--n", str(n), "--time-scale", f"{speed:g}"] + conf
+            if sc_path and n > 0:
+                swarm += ["--scenario", str(sc_path.relative_to(ROOT))]
+            self.procs["drones"] = self._spawn("drones", swarm)
             self.params = {"n": n, "speed": speed, "fdi": fdi, "scenario": scenario}
             self.started_wall = time.time()
         finally:

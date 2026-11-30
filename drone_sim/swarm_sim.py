@@ -32,7 +32,8 @@ TelemetrySink = Callable[[dict[str, Any]], None]
 class SwarmSim:
     def __init__(self, cfg: dict[str, Any], n_drones: int | None = None, clock: SimClock | None = None):
         sw = cfg["swarm"]
-        n = n_drones or sw["n_drones"]
+        # 0 is valid: the world alone (victims, ground truth) next to the Wokwi node
+        n = sw["n_drones"] if n_drones is None else n_drones
         self.cfg = cfg
         # The seed of drone i does not depend on the total number of drones.
         ss_scenario, ss_drones = np.random.SeedSequence(cfg["seed"]).spawn(2)
@@ -97,6 +98,9 @@ class SwarmSim:
     def schedule_faults(self, faults: list[dict[str, Any]]) -> None:
         for d in faults:
             f = Fault.from_dict(d)
+            if f.drone_id not in self.drones:
+                raise ValueError(f"the scenario has a fault on {f.drone_id}, but the swarm has only "
+                                 f"{len(self.drones)} drones ({', '.join(self.drones) or 'none'})")
             self.drones[f.drone_id].faults.add(f)
 
     def connect_mqtt(self) -> None:

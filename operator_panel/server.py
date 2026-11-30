@@ -18,6 +18,7 @@ import argparse
 import atexit
 import copy
 import json
+import math
 import tempfile
 import logging
 import threading
@@ -61,9 +62,14 @@ class Panel:
         self.config_path: str | None = None
         if mode == "public":
             cfg["mqtt"]["host"], cfg["mqtt"]["port"] = cfg["mqtt"]["wokwi_host"], cfg["mqtt"]["wokwi_port"]
-            # The board on wokwi.com usually runs slower than real time (simulation in the
-            # browser), so its messages arrive less often: the link is declared lost after 6 s, not 2.
-            cfg["fdi"]["timeout"]["missing_msgs"] = max(cfg["fdi"]["timeout"]["missing_msgs"], 12)
+            # The board on wokwi.com runs in the browser: slower than real time, and it freezes for several
+            # seconds when the browser throttles its tab (pauses of up to ~10 s, with no message lost and the
+            # board's own clock stopped too). The link is declared lost only after the same silence the
+            # broker allows before firing the Last Will (1.5 × keepalive = 15 s); an explicit `offline`
+            # (Last Will or clean stop) still marks it lost immediately.
+            silence_s = 1.5 * cfg["mqtt"]["keepalive_s"]
+            cfg["fdi"]["timeout"]["missing_msgs"] = max(cfg["fdi"]["timeout"]["missing_msgs"],
+                                                        math.ceil(silence_s * cfg["telemetry"]["rate_hz"]))
             # the dispatcher and the drones started from the panel get the same configuration
             p = Path(tempfile.gettempdir()) / "fdi_sar_panel_public.yaml"
             p.write_text(yaml.safe_dump(cfg, allow_unicode=True, sort_keys=False), encoding="utf-8")

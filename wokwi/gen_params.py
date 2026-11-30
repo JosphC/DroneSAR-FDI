@@ -69,6 +69,8 @@ def render(cfg: dict) -> str:
         _arr("VICTIM_X", [v.x for v in sc.victims]), _arr("VICTIM_Y", [v.y for v in sc.victims]),
         _arr("VICTIM_T", [v.temp_c for v in sc.victims]),
         f"#define VICTIM_RADIUS_M {_f(sc.victim_radius)}",
+        f"#define VICTIM_TEMP_DEFAULT {_f(sum(cfg['scenario']['victim_temp_c']) / 2.0)}",
+        f"#define AREA_W_M {_f(sc.width)}", f"#define AREA_H_M {_f(sc.height)}",
         f"#define FOV_RADIUS_M {_f(cfg['scenario']['thermal_fov_radius_m'])}",
         f"#define PIXEL_M {_f(cfg['scenario']['thermal_pixel_m'])}",
         f"#define P0_HPA {_f(sc.p0_hpa)}",

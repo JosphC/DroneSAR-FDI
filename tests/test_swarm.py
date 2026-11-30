@@ -173,6 +173,21 @@ def test_thermal_faults_detected_with_coverage(small, ftype, params, expected):
     assert others == set()
 
 
+def test_thermal_fault_does_not_decay_over_unmapped_ground(cfg):
+    """Over ground no trusted drone has mapped yet, the thermal residual is unavailable. That is no evidence
+    of recovery: a permanent fault must not go back to OK (the faulty camera would be trusted again), and the
+    episode keeps its early onset, which decides how many cells are searched again.
+    Full-size scenario (as 06a_thermal_bias): each drone's own lane leaves long stretches unmapped."""
+    sim, disp = mission(cfg, [{"drone_id": "D2", "sensor": "thermal", "type": "bias", "params": {"offset": 5},
+                               "t_start": 200.0}], duration=300, n=5)
+    sm = disp.fdi.drones["D2"].sm["thermal"]
+    states = [s for _, s in sm.history]
+    assert "FAULTY" in states
+    assert "OK" not in states[states.index("FAULTY"):]
+    assert sm.t_onset is not None and sm.t_onset <= 210.0
+    assert sm.fault_type == "bias"
+
+
 def test_dashboard_renders_run(small, tmp_path):
     """The dashboard renders a run's state offline (plan + FDI), without the simulated ground truth."""
     import matplotlib
@@ -304,3 +319,88 @@ def test_rejoin_refused_when_sensors_failed_meanwhile(small):
     co.on_fdi({"drone_id": "D2", "sensor": "link", "status": "OK"}, 40.0)
     assert co.agents["D2"].retired == "gps+baro"
     assert not any(d == "D2" and c["cmd"] == "set_target" for d, c in sent)
+
+
+def test_lone_drone_resumes_mission_after_link_loss(small):
+    """The situation found with a lone Wokwi node: its link dropped, it was withdrawn and nobody could take
+    its cells; when the link came back it rejoined with 0 cells and stayed parked at base. The cells left
+    behind must be handed back to it."""
+    sim, disp = mission(small, [{"drone_id": "D1", "sensor": "all", "type": "dropout",
+                                 "t_start": 60.0, "duration": 10.0}], n=1, duration=2000)
+    c = disp.coordinator
+    a = c.agents["D1"]
+    assert a.retired is None and disp.fdi.status("D1", "link") == "OK"
+    assert any(r["drone_id"] == "D1" and r["t0"] > 70.0 for r in c.coverage)   # it worked after coming back
+    assert c.coverage_fraction() == 1.0
+
+
+def test_lost_command_is_resent(small):
+    """The situation found with the Wokwi node: withdrawn while disconnected, it never received
+    `return_to_base` (clean MQTT session) and kept flying its old route, while the plan showed it returning.
+    A drone whose reported mode keeps disagreeing with the commanded one gets the command again."""
+    small["fdi"]["enabled"] = True
+    sim = SwarmSim(small, 2, SimClock(small["sim"]["dt_s"], fast=True))
+    lost = {"on": False}
+
+    class LossyOutbox(SimOutbox):
+        def send_cmd(self, drone_id, cmd):
+            if not (lost["on"] and drone_id == "D1"):
+                super().send_cmd(drone_id, cmd)
+
+    events = []
+    disp = Dispatcher(small, outbox=LossyOutbox(sim))
+    disp.coordinator.log_event = lambda kind, t, **kw: events.append((kind, t, kw))
+    sim.sinks.append(disp.handle_telemetry)
+    sim.run(60.0)
+    working = sim.drones["D1"].mode
+    assert working in ("SEARCH", "CONFIRM")
+    lost["on"] = True
+    disp.coordinator.retire("D1", "link", 60.0)             # RTB lost in transit
+    sim.run(62.0)
+    lost["on"] = False
+    assert sim.drones["D1"].mode == working                 # still on its old route
+    sim.run(70.0)
+    assert any(k == "cmd_resync" and kw["drone_id"] == "D1" for k, _, kw in events)
+    assert sim.drones["D1"].mode == "RTB"
+    sim.run(200.0)
+    assert sim.drones["D1"].mode == "IDLE"                  # landed at base
+    assert sum(k == "cmd_resync" for k, _, _ in events) == 1   # no repeated re-sends once it complies
+
+
+def test_newcomer_starts_from_nearest_end_of_taken_cells(cfg):
+    """The situation found with the Wokwi node: joining late at its base, it took over cells (1,8)…(1,0)
+    in the donor's order and flew ~400 m straight over them to start at (1,8). The run it takes over is
+    flown from the end nearest to it, so its first cell is next to the base."""
+    import math as _m
+    from dispatcher.swarm.coordinator import Coordinator
+    sent: list[tuple[str, dict]] = []
+    co = Coordinator(cfg, lambda d, c: sent.append((d, c)))
+    for d in ("D1", "D2", "D3", "D4", "D5"):
+        co.register(d, 0.0)
+    co.start(0.0)
+    co.register("W1", 30.0)
+    w = co.agents["W1"]
+    taken = [w.current] + w.queue
+    assert len(taken) > 2
+    base = co.base
+    first, last = co.grid.center(taken[0]), co.grid.center(taken[-1])
+    assert _m.dist(base, first) <= _m.dist(base, last)
+    # still one contiguous run of the serpentine: consecutive cells are neighbours
+    assert all(abs(a[0] - b[0]) + abs(a[1] - b[1]) == 1 for a, b in zip(taken, taken[1:]))
+
+
+def test_lone_drone_thermal_repair_is_recognized(small):
+    """The situation found with the lone Wokwi node: a thermal fault was confirmed, the drone withdrawn and
+    all its readings removed from the thermal map; once repaired, the map had nothing to compare against, so
+    the sensor stayed FAULTY and the drone parked at base for good. After the repair FDI must see the sensor
+    healthy again and the drone must go back to work."""
+    sim, disp = mission(small, [{"drone_id": "D1", "sensor": "thermal", "type": "bias", "params": {"offset": 5},
+                                 "t_start": 150.0, "duration": 40.0}], n=1, duration=900)
+    sm = disp.fdi.drones["D1"].sm["thermal"]
+    states = [s for _, s in sm.history]
+    assert "FAULTY" in states                                   # the fault was detected
+    assert states[-1] == "OK"                                   # and the repair recognized
+    a = disp.coordinator.agents["D1"]
+    assert a.retired is None
+    t_ok = sm.history[-1][0]
+    assert any(r["drone_id"] == "D1" and r["t0"] >= t_ok for r in disp.coordinator.coverage)   # working again

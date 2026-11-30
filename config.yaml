@@ -53,6 +53,7 @@ swarm:
   start_delay_s: 1.0            # allocation starts after this time (the drones have announced themselves)
   cell_done_tol_m: 5.0          # cell done when the estimated position is at the end of the path
   plan_period_s: 2.0            # minimum plan publishing period
+  cmd_resync_s: 3.0             # reported mode ≠ commanded mode this long ⇒ the last command is re-sent
   clock_sync_tol_s: 30.0        # live: a drone whose clock is offset from the swarm by more than this receives sync_time (D-85)
   victim_threshold_c: 26.0      # t_max above which a reading is a victim candidate
   victim_cluster_radius_m: 30.0

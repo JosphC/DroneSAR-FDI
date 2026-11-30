@@ -1,0 +1,951 @@
+<title>Fluxul DroneSAR-FDI</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: one reading column; full-width signal-path diagram; phases A–K as stations colored by subsystem; Q&A and glossary at the end. */
+:root {
+  --bg: #f5f6f4; --panel: #ffffff; --fg: #1b211f; --muted: #5a645f; --line: #d5dbd7;
+  --hw: #b4621a; --net: #0f7a72; --brain: #3d4fb3; --ui: #8a3f8f; --ex: #5b6b2a;
+  --code-bg: #eef1ee;
+  --hw-soft: #f6e9dc; --net-soft: #dcefec; --brain-soft: #e2e5f6; --ui-soft: #f0e2f1; --ex-soft: #ecefdc;
+  --display: "Archivo", "Segoe UI", system-ui, sans-serif;
+  --body: "Inter", "Segoe UI", system-ui, sans-serif;
+  --mono: "JetBrains Mono", Consolas, "Courier New", monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #121614; --panel: #1a1f1d; --fg: #e6ebe8; --muted: #9aa5a0; --line: #2e3633;
+  --hw: #e39a55; --net: #4cc3b8; --brain: #8f9df0; --ui: #d08ad5; --ex: #b5c770; --code-bg: #202725;
+  --hw-soft: #2f2419; --net-soft: #15302d; --brain-soft: #1e2340; --ui-soft: #2d1c2e; --ex-soft: #252b17;
+  color-scheme: dark; } }
+:root[data-theme="dark"] {
+  --bg: #121614; --panel: #1a1f1d; --fg: #e6ebe8; --muted: #9aa5a0; --line: #2e3633;
+  --hw: #e39a55; --net: #4cc3b8; --brain: #8f9df0; --ui: #d08ad5; --ex: #b5c770; --code-bg: #202725;
+  --hw-soft: #2f2419; --net-soft: #15302d; --brain-soft: #1e2340; --ui-soft: #2d1c2e; --ex-soft: #252b17;
+  color-scheme: dark; }
+
+body { background: var(--bg); color: var(--fg); font-family: var(--body); font-size: 16px; line-height: 1.6; }
+.wrap { max-width: 1000px; margin: 0 auto; padding-block: 40px 90px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+h1, h2, h3, h4 { font-family: var(--display); line-height: 1.2; text-wrap: balance; margin: 0; }
+h1 { font-size: clamp(30px, 5vw, 44px); font-weight: 800; letter-spacing: -0.01em; }
+h2 { font-size: 24px; font-weight: 700; }
+h3 { font-size: 17px; font-weight: 700; }
+h4 { font-size: 15px; font-weight: 700; margin-top: 4px; }
+p { margin: 0; max-width: 72ch; }
+.ex { color: var(--muted); font-style: normal; }
+code, .mono { font-family: var(--mono); font-size: 0.86em; }
+code { background: var(--code-bg); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+pre { font-family: var(--mono); font-size: 13px; line-height: 1.55; background: var(--code-bg); padding: 12px 14px;
+  border-radius: 6px; overflow-x: auto; margin: 0; }
+.lede { color: var(--muted); font-size: 18px; margin-top: 12px; }
+.stack { display: flex; flex-direction: column; gap: 14px; }
+a { color: var(--brain); }
+a:focus-visible { outline: 2px solid var(--brain); outline-offset: 2px; }
+
+.legend { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 18px; font-size: 14px; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 8px; }
+.legend i { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+
+.toc { margin-top: 26px; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 6px 22px; font-size: 14px; }
+.toc a { text-decoration: none; color: var(--fg); display: flex; gap: 8px; padding: 3px 0; border-bottom: 1px dashed var(--line); }
+.toc a b { font-family: var(--mono); color: var(--muted); min-width: 18px; }
+.toc a:hover { color: var(--brain); }
+
+.figure { margin: 28px 0 0; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
+.figure .scroll { overflow-x: auto; }
+.figure svg { display: block; min-width: 860px; width: 100%; height: auto; }
+.figure figcaption { font-size: 14px; color: var(--muted); margin-top: 10px; }
+svg text { font-family: var(--body); fill: var(--fg); }
+svg .t-small { font-size: 12px; fill: var(--muted); }
+svg .t-mono { font-family: var(--mono); font-size: 11px; fill: var(--muted); }
+svg .t-head { font-family: var(--display); font-weight: 700; font-size: 14px; }
+svg .box-hw { fill: var(--hw-soft); stroke: var(--hw); }
+svg .box-net { fill: var(--net-soft); stroke: var(--net); }
+svg .box-brain { fill: var(--brain-soft); stroke: var(--brain); }
+svg .box-ui { fill: var(--ui-soft); stroke: var(--ui); }
+svg .box-plain { fill: var(--panel); stroke: var(--line); }
+svg .w-hw { stroke: var(--hw); fill: none; stroke-width: 2; }
+svg .w-net { stroke: var(--net); fill: none; stroke-width: 2; }
+svg .w-brain { stroke: var(--brain); fill: none; stroke-width: 2; }
+svg .w-ui { stroke: var(--ui); fill: none; stroke-width: 2; }
+svg .dash { stroke-dasharray: 5 4; }
+
+.phase { margin-top: 60px; scroll-margin-top: 16px; }
+.phase-head { display: flex; align-items: baseline; gap: 14px; padding-bottom: 10px; border-bottom: 2px solid var(--c); margin-bottom: 18px; }
+.phase-head .letter { font-family: var(--display); font-weight: 800; font-size: 30px; color: var(--c); line-height: 1; }
+.phase-head p { color: var(--muted); font-size: 15px; }
+.hw { --c: var(--hw); --s: var(--hw-soft); } .net { --c: var(--net); --s: var(--net-soft); }
+.brain { --c: var(--brain); --s: var(--brain-soft); } .ui { --c: var(--ui); --s: var(--ui-soft); }
+.exq { --c: var(--ex); --s: var(--ex-soft); }
+
+.step { display: grid; grid-template-columns: 48px 1fr; gap: 14px; padding: 16px 0; border-bottom: 1px solid var(--line); }
+.step:last-child { border-bottom: 0; }
+.step .num { font-family: var(--mono); font-weight: 600; font-size: 13px; color: var(--c); background: var(--s);
+  border-radius: 6px; height: 30px; display: flex; align-items: center; justify-content: center; font-variant-numeric: tabular-nums; }
+.step > div { min-width: 0; display: flex; flex-direction: column; gap: 9px; }
+.step .where { font-size: 13px; color: var(--muted); font-family: var(--mono); }
+ul, ol { margin: 0; padding-left: 22px; max-width: 72ch; }
+li + li { margin-top: 5px; }
+
+.tbl { overflow-x: auto; }
+table { border-collapse: collapse; font-size: 14px; width: 100%; }
+th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-family: var(--display); font-weight: 700; font-size: 13px; color: var(--muted); }
+td:first-child { white-space: nowrap; }
+td.wrap1 { white-space: normal; }
+.tbl td:last-child:not(.wrap1) { white-space: nowrap; }
+
+.note { background: var(--s, var(--code-bg)); border-left: 3px solid var(--c, var(--muted)); padding: 10px 14px; border-radius: 0 6px 6px 0; font-size: 15px; max-width: 76ch; }
+.note b:first-child { font-family: var(--display); }
+
+.timeline { display: flex; flex-direction: column; margin-top: 6px; }
+.tl { display: grid; grid-template-columns: 130px 1fr; gap: 14px; padding: 10px 0; border-bottom: 1px dashed var(--line); }
+.tl b { font-family: var(--mono); font-size: 13px; color: var(--c); font-variant-numeric: tabular-nums; }
+.tl > div { min-width: 0; }
+
+.qa { display: flex; flex-direction: column; }
+.q { padding: 14px 0; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; }
+.q h4 { color: var(--c); }
+.gloss { display: grid; grid-template-columns: minmax(150px, 220px) 1fr; gap: 0; font-size: 15px; }
+.gloss dt, .gloss dd { margin: 0; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+.gloss dt { font-family: var(--mono); font-weight: 600; font-size: 13.5px; }
+.gloss dd { min-width: 0; }
+@media (max-width: 560px) {
+  .tl { grid-template-columns: 1fr; gap: 2px; }
+  .step { grid-template-columns: 36px 1fr; gap: 10px; }
+  .gloss { grid-template-columns: 1fr; }
+  .gloss dt { border-bottom: 0; padding-bottom: 0; }
+}
+</style>
+
+<div class="wrap">
+  <header class="stack">
+    <h1>Fluxul complet DroneSAR-FDI, de la A la Z</h1>
+    <p class="lede">Drumul unei măsurători prin tot sistemul, cu fiecare termen tehnic explicat în paranteză. Cifrele sunt cele din <code>config.yaml</code> și din cod, ca să poți răspunde exact la orice întrebare.</p>
+    <div class="legend">
+      <span><i style="background:var(--hw)"></i>Placa ESP32 și senzorii (Wokwi)</span>
+      <span><i style="background:var(--net)"></i>Rețeaua: Wi-Fi, MQTT, broker</span>
+      <span><i style="background:var(--brain)"></i>Dispecerul (FDI + roi)</span>
+      <span><i style="background:var(--ui)"></i>Panoul operatorului</span>
+      <span><i style="background:var(--ex)"></i>Verificare, experimente, întrebări</span>
+    </div>
+    <nav class="toc" aria-label="Cuprins">
+      <a href="#schema"><b>0</b>Schema generală și ideea proiectului</a>
+      <a href="#a"><b>A</b>Pregătirea și pornirea plăcii</a>
+      <a href="#b"><b>B</b>Ciclul pe ESP32: fizică, zgomot, defecte</a>
+      <a href="#c"><b>C</b>Senzorii pe fir: UART, I2C, SPI</a>
+      <a href="#d"><b>D</b>Mesajul de telemetrie (JSON)</a>
+      <a href="#e"><b>E</b>Rețeaua: Wi-Fi, MQTT, broker</a>
+      <a href="#f"><b>F</b>Dispecerul: primire și memorie</a>
+      <a href="#g"><b>G</b>FDI: reziduuri, detectori, izolare, stări</a>
+      <a href="#h"><b>H</b>Coordonatorul roiului</a>
+      <a href="#i"><b>I</b>Drumul înapoi: comenzi, LED, OLED</a>
+      <a href="#j"><b>J</b>Panoul operatorului</a>
+      <a href="#k"><b>K</b>Teste, experimente, rezultate</a>
+      <a href="#ex"><b>L</b>Exemplu complet pe timp</a>
+      <a href="#qa"><b>?</b>Întrebări probabile de la profesor</a>
+      <a href="#dict"><b>Ω</b>Dicționar de termeni</a>
+    </nav>
+  </header>
+
+  <!-- ===================== 0 ===================== -->
+  <section id="schema" class="phase exq">
+    <div class="phase-head"><span class="letter">0</span><div><h2>Ideea proiectului și schema generală</h2><p>Ce problemă rezolvă și cum se leagă piesele.</p></div></div>
+    <p><b>Problema:</b> un roi de drone caută victime într-o zonă de 500 × 500 m (SAR, <span class="ex">Search And Rescue = căutare și salvare</span>) folosind o cameră termică (<span class="ex">vede căldura corpului, ~30–37 °C, față de solul de ~15–20 °C</span>). Dacă un senzor al unei drone se strică, drona poate raporta poziții greșite, poate rata victime sau poate da alarme false. <b>FDI</b> (<span class="ex">Fault Detection and Isolation = detecția defectului și aflarea senzorului vinovat</span>) descoperă asta <b>doar din datele primite</b>, fără să i se spună, iar coordonatorul roiului reacționează: retrage drona sau o lasă să continue în mod degradat și împarte zona altora.</p>
+    <p style="margin-top:10px"><b>Componentele:</b> o placă ESP32 simulată în Wokwi (drona <code>W1</code>, cu senzori reali pe fire), un simulator Python cu 5 drone (<code>D1…D5</code>), un dispecer Python (FDI + coordonare) și un panou web. Toate comunică doar prin <b>MQTT</b> (<span class="ex">protocol de mesaje de tip publică/abonează-te</span>), prin intermediul unui <b>broker</b> (<span class="ex">server care primește mesajele și le distribuie celor interesați</span>).</p>
+
+    <figure class="figure">
+      <div class="scroll">
+      <svg viewBox="0 0 960 610" role="img" aria-label="Schema fluxului: ESP32, senzori, broker MQTT, dispecer, panou">
+        <defs>
+          <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/>
+          </marker>
+        </defs>
+        <rect x="12" y="12" width="420" height="390" rx="10" class="box-plain" stroke-dasharray="6 5"/>
+        <text x="26" y="36" class="t-head" style="fill:var(--hw)">Placa Wokwi (drona W1)</text>
+        <rect x="30" y="52" width="190" height="150" rx="8" class="box-hw" stroke-width="1.5"/>
+        <text x="44" y="76" class="t-head">ESP32</text>
+        <text x="44" y="98" class="t-small">B: modelul fizic al dronei</text>
+        <text x="44" y="116" class="t-small">B: adevăr + zgomot + defecte</text>
+        <text x="44" y="134" class="t-small">C: citește senzorii pe fir</text>
+        <text x="44" y="152" class="t-small">D: face mesajul JSON</text>
+        <text x="44" y="170" class="t-small">I: execută comenzile</text>
+        <text x="44" y="188" class="t-small">I: LED-uri + OLED</text>
+        <rect x="290" y="52" width="126" height="56" rx="8" class="box-hw" stroke-width="1.5"/>
+        <text x="304" y="75" class="t-head">GPS</text><text x="304" y="94" class="t-mono">UART · TX→16</text>
+        <rect x="290" y="128" width="126" height="56" rx="8" class="box-hw" stroke-width="1.5"/>
+        <text x="304" y="151" class="t-head">Barometru</text><text x="304" y="170" class="t-mono">I2C 0x76 · 21/22</text>
+        <rect x="290" y="204" width="126" height="56" rx="8" class="box-hw" stroke-width="1.5"/>
+        <text x="304" y="227" class="t-head">Cameră termică</text><text x="304" y="246" class="t-mono">SPI · 18/19/23/5</text>
+        <path d="M220 110 H250 V80 H288" class="w-hw dash" marker-end="url(#ah)"/>
+        <path d="M250 110 V156 H288" class="w-hw dash" marker-end="url(#ah)"/>
+        <path d="M250 156 V232 H288" class="w-hw dash" marker-end="url(#ah)"/>
+        <text x="226" y="276" class="t-mono">HIL: GPIO17 „$SIM,…”</text>
+        <path d="M353 260 V300 H125 V204" class="w-hw" marker-end="url(#ah)"/>
+        <text x="150" y="294" class="t-mono">datele se întorc pe UART / I2C / SPI</text>
+        <rect x="30" y="318" width="190" height="66" rx="8" class="box-plain" stroke-width="1"/>
+        <text x="44" y="341" class="t-small">Potențiometru (GPIO34)</text>
+        <text x="44" y="358" class="t-small">strică barometrul manual</text>
+        <text x="44" y="375" class="t-small">LED 25/26/27 · OLED 0x3C</text>
+        <path d="M125 318 V205" class="w-hw dash" marker-end="url(#ah)"/>
+        <rect x="250" y="318" width="166" height="66" rx="8" class="box-plain" stroke-width="1"/>
+        <text x="264" y="341" class="t-head" style="font-size:13px">Drone Python D1…D5</text>
+        <text x="264" y="360" class="t-small">același model, fără fire</text>
+        <text x="264" y="376" class="t-mono">drone_sim/swarm_sim.py</text>
+        <rect x="500" y="150" width="190" height="110" rx="10" class="box-net" stroke-width="2"/>
+        <text x="516" y="176" class="t-head">Broker MQTT</text>
+        <text x="516" y="196" class="t-small">broker.hivemq.com</text>
+        <text x="516" y="213" class="t-small">sau Mosquitto (Docker)</text>
+        <text x="516" y="236" class="t-mono">E: distribuie mesajele</text>
+        <path d="M200 52 V44 H460 V175 H498" class="w-net" marker-end="url(#ah)"/>
+        <text x="236" y="38" class="t-mono" style="fill:var(--net)">Wi-Fi → internet: …/drone/W1/telemetry (2 Hz)</text>
+        <path d="M416 350 H470 V235 H498" class="w-net" marker-end="url(#ah)"/>
+        <path d="M498 210 H440 V420 H125 V384" class="w-brain" marker-end="url(#ah)"/>
+        <text x="150" y="438" class="t-mono" style="fill:var(--brain)">…/drone/W1/cmd  ·  …/fdi/W1/state  (înapoi la placă)</text>
+        <rect x="752" y="20" width="196" height="380" rx="10" class="box-brain" stroke-width="2"/>
+        <text x="768" y="46" class="t-head">Dispecer</text>
+        <text x="768" y="64" class="t-mono">dispatcher/main.py</text>
+        <rect x="766" y="78" width="168" height="40" rx="6" class="box-plain"/>
+        <text x="778" y="103" class="t-small">F: primire + memorie</text>
+        <rect x="766" y="130" width="168" height="40" rx="6" class="box-plain"/>
+        <text x="778" y="155" class="t-small">G1: reziduuri</text>
+        <rect x="766" y="182" width="168" height="40" rx="6" class="box-plain"/>
+        <text x="778" y="207" class="t-small">G2: detectori statistici</text>
+        <rect x="766" y="234" width="168" height="40" rx="6" class="box-plain"/>
+        <text x="778" y="259" class="t-small">G3–G4: izolare + stări</text>
+        <rect x="766" y="296" width="168" height="88" rx="6" class="box-plain"/>
+        <text x="778" y="320" class="t-small">H: coordonator roi</text>
+        <text x="778" y="338" class="t-small">celule, retrageri,</text>
+        <text x="778" y="356" class="t-small">confirmare victime</text>
+        <path d="M850 118 V128 M850 170 V180 M850 222 V232 M850 274 V294" class="w-brain" marker-end="url(#ah)"/>
+        <path d="M690 180 H750" class="w-net" marker-end="url(#ah)"/>
+        <text x="694" y="172" class="t-mono" style="fill:var(--net)">abonat</text>
+        <path d="M766 340 H720 V225 H692" class="w-brain" marker-end="url(#ah)"/>
+        <text x="694" y="246" class="t-mono" style="fill:var(--brain)">publică</text>
+        <rect x="500" y="470" width="448" height="120" rx="10" class="box-ui" stroke-width="2"/>
+        <text x="516" y="496" class="t-head">Panoul operatorului (browser, localhost:8765)</text>
+        <text x="516" y="518" class="t-small">J: ascultă tot: hartă, grafice, stări FDI, plan, pachete</text>
+        <text x="516" y="538" class="t-small">J: operatorul strică / repară senzori, adaugă victime</text>
+        <text x="516" y="560" class="t-mono">→ …/sim/fault   → …/sim/victim</text>
+        <path d="M595 262 V468" class="w-ui" marker-end="url(#ah)"/>
+        <path d="M640 468 V264" class="w-ui" marker-end="url(#ah)"/>
+        <text x="602" y="320" class="t-mono" style="fill:var(--ui)">tot</text>
+        <text x="646" y="400" class="t-mono" style="fill:var(--ui)">acțiuni</text>
+      </svg>
+      </div>
+      <figcaption>Literele din casete corespund secțiunilor de mai jos. Linia punctată de pe placă este linia de stimul HIL (ESP32 → senzori); linia plină de sub ea e drumul real al datelor (senzori → ESP32). Prefixul tuturor topicurilor: <code>sarswarm/echipa1-40214e</code>.</figcaption>
+    </figure>
+
+    <div class="note" style="margin-top:16px"><b>Regula de aur a proiectului (§15 în cod):</b> „adevărul” (unde sunt victimele, ce defect a fost injectat) îl știu doar simulatoarele. Dispecerul nu are voie să-l citească: modulul <code>drone_sim/scenario.py</code> nu e importat de dispecer, iar topicul <code>…/sim/truth</code> nu e ascultat de el. Altfel detecția ar fi „trișată”.</div>
+  </section>
+
+  <!-- ===================== A ===================== -->
+  <section id="a" class="phase hw">
+    <div class="phase-head"><span class="letter">A</span><div><h2>Pregătirea și pornirea</h2><p>Se întâmplă o singură dată, înainte de prima măsurătoare.</p></div></div>
+
+    <div class="step"><span class="num">A1</span><div>
+      <h3>O singură sursă de setări: <code>config.yaml</code></h3>
+      <p>Toate constantele numerice stau într-un fișier YAML (<span class="ex">format text de configurare, cu indentare</span>): sămânța aleatoare <code>seed: 42</code> (<span class="ex">număr de pornire pentru generatorul de numere aleatoare; aceeași sămânță ⇒ aceeași lume, deci experimente repetabile</span>), zona, vitezele, zgomotele, pragurile FDI, adresa brokerului. Python le citește prin <code>common/config.py</code>.</p>
+    </div></div>
+
+    <div class="step"><span class="num">A2</span><div>
+      <h3>Traducerea setărilor pentru ESP32: <code>params.h</code></h3>
+      <p class="where">python -m wokwi.gen_params → wokwi/params.h</p>
+      <p>ESP32 nu are sistem de fișiere cu YAML, deci setările trebuie compilate în firmware (<span class="ex">programul care rulează pe microcontroler</span>). Scriptul creează lumea Python cu aceeași sămânță și scrie un fișier header C (<span class="ex">fișier <code>.h</code> cu constante, inclus la compilare</span>) cu <code>#define</code>-uri (<span class="ex">constante înlocuite de compilator</span>) și tablouri: pozițiile victimelor, componentele fundalului termic, parametrii presiunii, zgomotele, valorile implicite ale defectelor, Wi-Fi-ul (<code>Wokwi-GUEST</code>), brokerul (<code>broker.hivemq.com:1883</code>). Rezultat: W1 trăiește în <b>exact aceeași lume</b> ca D1…D5.</p>
+    </div></div>
+
+    <div class="step"><span class="num">A3</span><div>
+      <h3>Pornirea programelor de pe PC</h3>
+      <p class="where">operator_panel/runner.py</p>
+      <ul>
+        <li><b>Brokerul local</b> (doar dacă nu folosești cel public): containerul Docker <code>sar-mosquitto</code> (<span class="ex">Docker = rulează programe izolate, „containere”; Mosquitto = un broker MQTT gratuit</span>), pornit cu <code>docker start</code> sau <code>docker compose up -d</code>, pe portul 1883.</li>
+        <li><b>Dispecerul</b>: <code>python -m dispatcher.main</code>, proces separat (<span class="ex">program independent, cu memoria lui</span>).</li>
+        <li><b>Simulatorul de drone</b>: <code>python -m drone_sim.swarm_sim --n N</code>. Cu <code>--n 0</code> nu zboară nicio dronă Python, dar simulatorul ține „lumea” (victimele adăugate de operator).</li>
+        <li>Ieșirea fiecărui proces (stdout/stderr, <span class="ex">textul afișat și erorile</span>) e citită de panou și afișată la Logs.</li>
+      </ul>
+    </div></div>
+
+    <div class="step"><span class="num">A4</span><div>
+      <h3>Pornirea plăcii: <code>setup()</code></h3>
+      <p class="where">wokwi/sketch.ino · setup(), sensors_begin(), mqtt_connect()</p>
+      <ol>
+        <li><b>Pinii</b>: LED-urile 25/26/27 ca ieșiri, TRIG 32 ieșire, ECHO 33 intrare.</li>
+        <li><b>I2C</b> (<span class="ex">magistrală cu 2 fire, SDA = date, SCL = ceas, mai multe dispozitive cu adrese diferite</span>) pe 21/22, la <b>400 kHz</b> (<span class="ex">„fast mode”: un cadru OLED de 1 KB blochează ~25 ms în loc de ~95 ms la 100 kHz</span>).</li>
+        <li><b>OLED</b> SSD1306 (<span class="ex">ecran 128×64 pixeli</span>) la adresa 0x3C; <b>MPU6050</b> (<span class="ex">accelerometru + giroscop</span>) la 0x68.</li>
+        <li><b>UART2</b> (<span class="ex">port serial nr. 2: RX = recepție, TX = transmisie</span>) la 115200 baud, 8N1, RX pe GPIO 16 (de la GPS), TX pe GPIO 17 (linia de stimul).</li>
+        <li><b>SPI</b> (<span class="ex">magistrală rapidă cu 4 fire: ceas, date în, date afară, selecție</span>): SCK 18, MISO 19, MOSI 23, CS 5 ținut sus (<span class="ex">CS activ pe 0: sus = cip neselectat</span>).</li>
+        <li><b>Barometrul</b>: scrie registrul CTRL 0xF4 = 0x27 (<span class="ex">mod normal de măsurare</span>) și citește registrul ID 0xD0; trebuie să fie <code>0x58</code> (<span class="ex">ID-ul unui BMP280</span>). Pe serial apare <code>baro 0x76: CHIP_ID 0x58 OK</code> sau <code>MISSING</code>.</li>
+        <li><b>Wi-Fi</b>: conectare la <code>Wokwi-GUEST</code> (<span class="ex">rețea virtuală a simulatorului, cu ieșire la internet</span>), așteaptă <code>WiFi connected</code>.</li>
+        <li><b>MQTT</b>: buffer de 512 B (<span class="ex">implicit e 256 B, iar telemetria e mai lungă</span>), keepalive 10 s, funcția <code>on_message</code> ca „callback” (<span class="ex">funcție apelată automat când sosește un mesaj</span>).</li>
+      </ol>
+    </div></div>
+
+    <div class="step"><span class="num">A5</span><div>
+      <h3>Conectarea la broker</h3>
+      <p class="where">mqtt_connect(), reîncercare la 2 s</p>
+      <ul>
+        <li><b>Client ID</b> unic: <code>sar-W1-&lt;MAC&gt;</code> (<span class="ex">MAC = adresa hardware unică a plăcii; doi clienți cu același ID s-ar da afară unul pe altul</span>).</li>
+        <li><b>Last Will</b> (<span class="ex">„testament”: mesaj lăsat la broker la conectare, publicat de broker dacă clientul dispare fără să se deconecteze curat</span>): <code>…/drone/W1/status = offline</code>, QoS 1, retained.</li>
+        <li>Publică <code>…/drone/W1/status = online</code> cu <b>retain</b> (<span class="ex">brokerul păstrează ultimul mesaj și îl dă imediat oricui se abonează mai târziu</span>).</li>
+        <li><b>Abonări</b>: <code>…/drone/W1/cmd</code> (QoS 1, comenzi), <code>…/fdi/W1/state</code> (QoS 0, verdictul FDI pentru LED-uri), <code>…/sim/fault</code> și <code>…/sim/victim</code> (QoS 1, acțiunile operatorului).</li>
+        <li>Pe serial: <code>MQTT connected</code>.</li>
+      </ul>
+    </div></div>
+  </section>
+
+  <!-- ===================== B ===================== -->
+  <section id="b" class="phase hw">
+    <div class="phase-head"><span class="letter">B</span><div><h2>Ciclul pe ESP32: fizică, zgomot, defecte</h2><p>Pas de fizică la 100 ms; măsurătoare + telemetrie la fiecare al 5-lea pas (500 ms = 2 Hz).</p></div></div>
+
+    <div class="step"><span class="num">B1</span><div>
+      <h3>Bucla principală și ceasul simulării</h3>
+      <p class="where">loop()</p>
+      <p>ESP32 rulează la nesfârșit funcția <code>loop()</code>. Ceasul simulării urmează <code>millis()</code> (<span class="ex">milisecunde de la pornirea plăcii</span>) în pași întregi de <code>DT = 0,1 s</code>:</p>
+<pre>dacă nu e conectat la MQTT și au trecut 2 s → reconectează
+mqtt.loop()                      ← procesează mesajele primite
+cât timp e în urmă cu un pas:
+   la granița de telemetrie → aplică comenzile din coadă
+   pas++ ; drone_step()  (fizica, 0,1 s)
+   la fiecare 5 pași      → publish_telemetry()   (2 Hz)
+   la fiecare 5 s         → publish_bus_stats()   (statistici magistrale)
+la fiecare 0,5 s → citește potențiometru, sonar, MPU6050; redesenează OLED
+delay(≤10 ms)   ← procesorul „doarme” până la pasul următor</pre>
+      <p>De ce <code>delay()</code>: fără el, bucla s-ar învârti în gol, iar Wokwi ar simula fiecare instrucțiune inutilă; placa ajungea la ~0,27× timp real. Cu <code>delay</code>, FreeRTOS (<span class="ex">sistemul de operare în timp real de pe ESP32</span>) intră în idle și simulatorul sare peste timpul mort. Pauza e de cel mult 10 ms, ca să nu întârzie preluarea comenzilor.</p>
+      <p>Pe un ESP32 pot rula 1–3 drone virtuale (<code>wokwi.drone_ids</code>); doar <b>prima</b> are senzori pe fire. Acum e una singură: W1, cu baza la (25, 0) m.</p>
+    </div></div>
+
+    <div class="step"><span class="num">B2</span><div>
+      <h3>Fizica dronei (modelul cinematic)</h3>
+      <p class="where">drone_step(d, 0.1) · aceeași logică în drone_sim/drone.py</p>
+      <p>Model <b>cinematic</b> (<span class="ex">se calculează direct viteza și poziția, fără forțe, motoare sau inerție</span>):</p>
+      <ul>
+        <li>Drona are o listă de <b>waypoint-uri</b> (<span class="ex">puncte de trecere x, y, z</span>) primite de la dispecer.</li>
+        <li>Viteza orizontală: spre punctul curent, cu <code>min(5 m/s, distanța/0,1 s)</code>, ca să nu „sară” peste punct.</li>
+        <li>Viteza verticală: limitată la ±2 m/s; altitudinea de croazieră e 30 m.</li>
+        <li>Punct atins când e la ≤ 1 m pe orizontală și ≤ 0,01 m pe verticală; trece la următorul.</li>
+        <li>Peste viteza comandată se adaugă o perturbație de 0,1 m/s (<span class="ex">simulează vântul; de aceea poziția reală nu e exact cea comandată</span>).</li>
+        <li>Bateria scade cu 0,02 %/s (≈ 1,2 % pe minut).</li>
+        <li>După <code>return_to_base</code>, la ultimul punct, modul devine <code>IDLE</code>.</li>
+      </ul>
+      <p>Rezultatul e poziția <b>adevărată</b> x, y, z și viteza comandată <code>cmd_vel</code> (vx, vy, vz).</p>
+    </div></div>
+
+    <div class="step"><span class="num">B3</span><div>
+      <h3>Ce ar măsura un senzor perfect (adevărul)</h3>
+      <p class="where">publish_telemetry() · pressure_from_alt, base_pressure, thermal_view</p>
+      <div class="tbl"><table>
+        <tr><th>Mărime</th><th>Cum se calculează</th></tr>
+        <tr><td>GPS</td><td class="wrap1">chiar poziția adevărată x, y, z</td></tr>
+        <tr><td>Presiunea de bază</td><td class="wrap1"><code>P_base(t) = 1013,25 + A·sin(ωt + φ)</code> hPa, perioadă 3600 s, panta maximă 0,0005 hPa/s ⇒ A ≈ 0,29 hPa (≈ 2,4 m). Simulează <b>vremea</b> care se schimbă încet; e aceeași pentru toate dronele.</td></tr>
+        <tr><td>Presiunea la dronă</td><td class="wrap1">formula barometrică: <code>p = P_base · (1 − h/44330)^5,255</code> (<span class="ex">aproape de sol, 1 hPa ≈ 8,3 m de altitudine</span>)</td></tr>
+        <tr><td>Fundal termic</td><td class="wrap1">media a 3 sinusoide în x și y, între 15 și 20 °C, pe scară de ~150 m (<span class="ex">solul nu are temperatură uniformă</span>)</td></tr>
+        <tr><td>Victimă</td><td class="wrap1">„cocoașă” gaussiană (<span class="ex">clopot care scade lin cu distanța</span>) peste fundal: temperatură 30–37 °C în centru, rază σ = 3 m</td></tr>
+        <tr><td>Camera termică</td><td class="wrap1">câmp vizual (FOV, <span class="ex">field of view</span>) circular de 10 m rază, „pixeli” de 2 m: se iau toate punctele din cerc ⇒ <code>t_max</code> (cel mai cald) și <code>t_mean</code> (media)</td></tr>
+      </table></div>
+    </div></div>
+
+    <div class="step"><span class="num">B4</span><div>
+      <h3>Zgomotul senzorilor</h3>
+      <p>Măsurătoare = adevăr + zgomot gaussian (<span class="ex">aleator, cu distribuție normală: valori mici des, mari rar; σ = abaterea standard, „mărimea tipică” a zgomotului</span>). Generatorul are sămânța lui, separată de cea a defectelor.</p>
+      <div class="tbl"><table>
+        <tr><th>Senzor</th><th>σ (zgomot nominal)</th><th>Observație</th></tr>
+        <tr><td>GPS x, y</td><td>2,0 m</td><td class="wrap1">tipic pentru un GPS civil</td></tr>
+        <tr><td>GPS altitudine</td><td>3,0 m</td><td class="wrap1">GPS-ul e mai prost pe verticală (geometria sateliților)</td></tr>
+        <tr><td>Barometru</td><td>0,4 m</td><td class="wrap1">mult mai precis pe verticală, dar „derivă” cu vremea</td></tr>
+        <tr><td>Cameră</td><td>0,4 °C</td><td class="wrap1">pe t_max și t_mean</td></tr>
+      </table></div>
+    </div></div>
+
+    <div class="step"><span class="num">B5</span><div>
+      <h3>Injectorul de defecte</h3>
+      <p class="where">apply_faults(), inject_fault() · drone_sim/faults.py</p>
+      <p>Defectele vin de la operator pe <code>…/sim/fault</code> sau din scenariile de experiment. Mesajul are: <code>drone_id</code>, <code>sensor</code> (gps / baro / thermal / all), <code>type</code>, opțional <code>t_start</code>, <code>duration</code>, <code>params</code>. Pe placă încap maximum 4 defecte simultan per dronă. Se aplică <b>după</b> zgomot.</p>
+      <div class="tbl"><table>
+        <tr><th>Tip</th><th>Ce face</th><th>Valori implicite (gps / baro / thermal)</th></tr>
+        <tr><td>bias</td><td class="wrap1">adaugă o eroare constantă (<span class="ex">offset</span>)</td><td>15 m / 5 m / 5 °C</td></tr>
+        <tr><td>drift</td><td class="wrap1">eroare care crește liniar în timp de la t_start</td><td>0,2 m/s / 0,05 m/s / 0,02 °C/s</td></tr>
+        <tr><td>jump</td><td class="wrap1">salt brusc de poziție (doar GPS)</td><td>50 m</td></tr>
+        <tr><td>scale</td><td class="wrap1">înmulțește valoarea cu un factor (<span class="ex">eroare proporțională, ca o calibrare greșită</span>)</td><td>× 1,2</td></tr>
+        <tr><td>noise</td><td class="wrap1">zgomot mult mai mare decât normal</td><td>10 × σ nominal</td></tr>
+        <tr><td>spike</td><td class="wrap1">vârfuri rare, aleatoare</td><td>prob. 0,1; 30 m / 10 m / 15 °C</td></tr>
+        <tr><td>stuck</td><td class="wrap1">îngheață ultima valoare citită (<span class="ex">senzor blocat</span>)</td><td>—</td></tr>
+        <tr><td>dropout</td><td class="wrap1">senzorul nu mai dă date (câmpuri <code>null</code>); cu <code>sensor=all</code> nu mai pleacă deloc telemetria</td><td>—</td></tr>
+      </table></div>
+      <p>Canale afectate implicit: GPS doar <code>x</code>; barometru <code>alt_m</code>; cameră ambele temperaturi. Se pot alege altele prin <code>params.channels</code>. Defectul „repară” trimite <code>clear_fault</code>.</p>
+    </div></div>
+
+    <div class="step"><span class="num">B6</span><div>
+      <h3>Potențiometrul: defect manual</h3>
+      <p>La fiecare 0,5 s se citește GPIO 34 cu ADC-ul (<span class="ex">convertor analog-digital, 12 biți: 0–4095 pentru 0–3,3 V</span>). Fracția <code>pot = valoare/4095</code>; dacă <code>pot &gt; 0,05</code>, barometrul primește <code>pot × 10 m</code> eroare (până la +10 m). Eroarea se adaugă <b>înainte</b> de a trimite valoarea cipului, deci pentru ESP32 arată ca un senzor fizic defect. OLED: <code>POT baro +X.Xm</code>.</p>
+    </div></div>
+  </section>
+
+  <!-- ===================== C ===================== -->
+  <section id="c" class="phase hw">
+    <div class="phase-head"><span class="letter">C</span><div><h2>Senzorii pe fir: HIL, UART, I2C, SPI</h2><p>Doar pentru prima dronă de pe placă (W1). Aici se dovedește că firmware-ul știe să citească senzori reali.</p></div></div>
+
+    <div class="step"><span class="num">C1</span><div>
+      <h3>Linia de stimul HIL</h3>
+      <p class="where">hil_stimulus() · GPIO 17 → pinul SIM al celor 3 cipuri</p>
+      <p><b>HIL</b> = Hardware-in-the-Loop (<span class="ex">„hardware în buclă”: codul de citire rulează ca pe o dronă reală, dar valorile fizice vin dintr-un model</span>). În simulare nu există aer, sateliți sau căldură, deci ESP32 trimite fiecărui cip ce ar trebui să „simtă”, pe UART2 TX:</p>
+<pre>$SIM,G,&lt;x&gt;,&lt;y&gt;,&lt;alt&gt;,&lt;hdop&gt;,&lt;sats&gt;   sau  $SIM,G,-   (dropout)
+$SIM,B,&lt;presiune în Pa&gt;               sau  $SIM,B,-
+$SIM,T,&lt;t_max&gt;,&lt;t_mean&gt;               sau  $SIM,T,-</pre>
+      <p>Un singur fir merge la toate 3 cipurile; fiecare reacționează doar la litera lui (G, B, T). Înainte de trimitere, ESP32 golește bufferul de recepție de propoziții vechi.</p>
+    </div></div>
+
+    <div class="step"><span class="num">C2</span><div>
+      <h3>GPS pe UART</h3>
+      <p class="where">chips/sar-gps.chip.c → gps_read()</p>
+      <p><b>UART</b> (<span class="ex">Universal Asynchronous Receiver-Transmitter: comunicație serială fără fir de ceas; ambele părți se înțeleg pe viteză</span>), <b>115200 baud</b> (<span class="ex">biți pe secundă</span>), <b>8N1</b> (<span class="ex">8 biți de date, fără bit de paritate, 1 bit de stop</span>). Fiecare octet = 10 biți (start + 8 + stop), deci ~11 520 octeți/s; o propoziție de ~45 de caractere durează ~4 ms. Firul stă pe 1 când e liber; bitul de start e un 0.</p>
+      <p>Cipul răspunde cu o propoziție în stil <b>NMEA</b> (<span class="ex">formatul text standard al GPS-urilor, începe cu <code>$</code>, se termină cu <code>*HH</code></span>):</p>
+<pre>$PSARL,1,24.202,-0.898,-6.494,0.90,11*64
+        │   x       y      alt   hdop sats  └ checksum
+        └ fix: 1 = poziție validă, 0 = încă nu știe unde e</pre>
+      <ul>
+        <li><b>Checksum</b>: XOR (<span class="ex">„sau exclusiv” bit cu bit</span>) al tuturor caracterelor dintre <code>$</code> și <code>*</code>, scris în hexazecimal. ESP32 îl recalculează; dacă diferă sau formatul e greșit → <code>CHECKSUM/FORMAT</code>, citire aruncată.</li>
+        <li><b>HDOP</b> (<span class="ex">Horizontal Dilution of Precision: cât de bine sunt răspândiți sateliții pe cer; &lt; 1 excelent, &gt; 5 slab</span>) = 0,9; <b>sateliți</b> = 11 (minim 4 pentru o poziție).</li>
+        <li><code>fix = 0</code> sau lipsă date → contorul <code>nodata</code>; telemetria va avea GPS <code>null</code>.</li>
+      </ul>
+    </div></div>
+
+    <div class="step"><span class="num">C3</span><div>
+      <h3>Barometrul pe I2C</h3>
+      <p class="where">chips/sar-baro.chip.c → baro_read()</p>
+      <p>Cipul imită un <b>BMP280</b> (<span class="ex">barometru real Bosch</span>) la adresa <b>0x76</b> (<span class="ex">adresa pe 7 biți cu care ESP32 îl „strigă” pe magistrală</span>). Harta de registre (<span class="ex">„sertare” numerotate de memorie în cip</span>):</p>
+      <div class="tbl"><table>
+        <tr><th>Registru</th><th>Nume</th><th>Conținut</th></tr>
+        <tr><td>0xD0</td><td>CHIP_ID</td><td class="wrap1">0x58 (identitatea cipului)</td></tr>
+        <tr><td>0xF3</td><td>STATUS</td><td class="wrap1">bitul 0 = 1 ⇒ există o măsurătoare nouă</td></tr>
+        <tr><td>0xF4</td><td>CTRL</td><td class="wrap1">0x27 = mod normal</td></tr>
+        <tr><td>0xF5</td><td>CONFIG</td><td class="wrap1">0x00</td></tr>
+        <tr><td>0xF7–0xFA</td><td>PRESS</td><td class="wrap1">presiunea în Pa × 256, 4 octeți big-endian (<span class="ex">octetul cel mai semnificativ primul</span>)</td></tr>
+      </table></div>
+      <p><b>Tranzacția</b>, așa cum apare pe serial (<code>[I2C] 0x76 W F3 R 01 27 00 00 01 8B EB 7A OK</code>):</p>
+      <ol>
+        <li><b>START</b> (<span class="ex">SDA coboară cât SCL e sus: „încep”</span>), adresa 0x76 + bitul W (scriere), cipul răspunde <b>ACK</b> (<span class="ex">„acknowledge”: trage SDA la 0 = „te-am auzit”; lipsa lui = NACK</span>).</li>
+        <li>Octetul <code>F3</code>: „mută-ți pointerul la registrul 0xF3”.</li>
+        <li><b>Repeated START</b> (<span class="ex">un nou START fără STOP, ca nimeni să nu intervină</span>), adresa + R (citire), apoi cipul trimite 8 octeți la rând (F3…FA), ESP32 confirmă fiecare cu ACK, ultimul cu NACK, apoi <b>STOP</b>.</li>
+        <li>Verificare: bitul 0 din STATUS trebuie să fie 1, altfel <code>NO DATA</code>.</li>
+        <li>Calcul: <code>0x018BEB7A = 25 947 002</code> → ÷ 256 = <b>101 355,477 Pa</b> = 1013,555 hPa → formula barometrică cu P0 = 1013,25 → altitudine în metri.</li>
+      </ol>
+      <p>Dacă cipul nu răspunde la adresă → <code>NACK</code>, contorul de erori crește, barometrul e <code>null</code> în telemetrie.</p>
+    </div></div>
+
+    <div class="step"><span class="num">C4</span><div>
+      <h3>Camera termică pe SPI</h3>
+      <p class="where">chips/sar-thermal.chip.c → thermal_read()</p>
+      <p><b>SPI</b> (<span class="ex">Serial Peripheral Interface: magistrală sincronă, full-duplex = trimite și primește în același timp</span>), <b>mod 0</b> (<span class="ex">CPOL = 0: ceasul stă jos în repaus; CPHA = 0: datele se citesc pe frontul crescător</span>), <b>1 MHz</b>, MSB first (<span class="ex">bitul cel mai semnificativ primul</span>). Un cadru de 11 octeți durează ~88 µs.</p>
+      <ol>
+        <li>ESP32 coboară <b>CS</b> pe GPIO 5 (<span class="ex">Chip Select: „tu ești cel cu care vorbesc”</span>). Cipul își pregătește cadrul în acest moment.</li>
+        <li>ESP32 trimite pe <b>MOSI</b> comanda READ + 10 octeți de umplutură; simultan primește pe <b>MISO</b> 11 octeți.</li>
+        <li>Urcă CS: tranzacția s-a terminat.</li>
+      </ol>
+<pre>FF  A5  00 00 4A CA  00 00 48 7E  C4
+│   │   └── t_max ─┘  └─ t_mean ─┘  └ CRC-8 peste octeții 1..9
+│   └ status: A5 = măsurătoare validă, 00 = fără date
+└ umplutură (cipul abia aflase ce i se cere)
+t_max  = 0x00004ACA = 19146 m°C = 19,146 °C   (întreg cu semn pe 32 de biți, în miimi de grad)
+t_mean = 0x0000487E = 18558 m°C = 18,558 °C</pre>
+      <p><b>CRC-8</b> (<span class="ex">Cyclic Redundancy Check: „amprentă” matematică a datelor; aici polinomul 0x07 = x⁸+x²+x+1, valoare inițială 0</span>). ESP32 îl recalculează; dacă diferă → <code>CRC</code>, citire aruncată. Detectează sigur orice eroare de un bit și majoritatea erorilor mai mari. Status ≠ A5 → <code>NO DATA</code>.</p>
+    </div></div>
+
+    <div class="step"><span class="num">C5</span><div>
+      <h3>Contoare, jurnal serial, analizor logic</h3>
+      <ul>
+        <li>Fiecare tranzacție incrementează un contor per magistrală: <code>ok</code>, <code>err</code> (checksum/CRC/NACK), <code>nodata</code>. La fiecare 5 s se publică pe <code>…/drone/W1/bus</code>; <code>python -m wokwi.bus_monitor</code> le afișează live.</li>
+        <li>Pe monitorul serial: <code>[HIL&gt;]</code> ce pleacă spre cipuri, <code>[UART&lt;]</code> / <code>[I2C]</code> / <code>[SPI]</code> ce s-a citit, cu <code>OK</code> sau eroarea.</li>
+        <li><b>Analizorul logic</b> (<span class="ex">instrument care înregistrează nivelul 0/1 al mai multor fire în timp</span>): 8 canale D0–D7 = SDA, SCL, SCK, MOSI, MISO, CS, SIM, GPS-TX; buffer de 2 000 000 de eșantioane. La oprirea simulării se descarcă <code>sar-bus.vcd</code> (<span class="ex">Value Change Dump: format standard de forme de undă</span>), decodat cu <code>python -m wokwi.vcd_decode sar-bus.vcd --summary</code> (verifică ACK, CRC, checksum, biții de stop) sau vizual în PulseView.</li>
+      </ul>
+    </div></div>
+
+    <div class="step"><span class="num">C6</span><div>
+      <h3>Perifericele care nu intră în FDI</h3>
+      <div class="tbl"><table>
+        <tr><th>Piesă</th><th>Rol</th></tr>
+        <tr><td>OLED SSD1306 (I2C 0x3C)</td><td class="wrap1">afișează starea, la 0,5 s (vezi I3)</td></tr>
+        <tr><td>MPU6050 (I2C 0x68)</td><td class="wrap1">accelerația în g, afișată pe OLED (vibrații simulate)</td></tr>
+        <tr><td>HC-SR04 (TRIG 32, ECHO 33, 5 V)</td><td class="wrap1">sonar: puls 10 µs pe TRIG, se măsoară cât stă ECHO sus (timeout 30 ms); distanța = durata / 5820 în metri (<span class="ex">58,2 µs per cm dus-întors</span>). Doar afișat. Pe hardware real ECHO are nevoie de divizor 5 V → 3,3 V.</td></tr>
+        <tr><td>Potențiometru (GPIO 34, ADC1)</td><td class="wrap1">defect manual de barometru (B6). ADC1, nu ADC2, pentru că ADC2 nu merge cu Wi-Fi pornit.</td></tr>
+        <tr><td>LED 25/26/27 + 220 Ω</td><td class="wrap1">verdictul FDI (I3); rezistența limitează curentul la ~6 mA</td></tr>
+      </table></div>
+    </div></div>
+  </section>
+
+  <!-- ===================== D ===================== -->
+  <section id="d" class="phase hw">
+    <div class="phase-head"><span class="letter">D</span><div><h2>Mesajul de telemetrie</h2><p>Construit doar din valorile decodate de pe magistrale.</p></div></div>
+    <div class="step"><span class="num">D1</span><div>
+      <h3>Formatul JSON</h3>
+      <p class="where">publish_telemetry() · common/messages.py (aceeași schemă peste tot)</p>
+      <p><b>JSON</b> (<span class="ex">JavaScript Object Notation: text cu perechi „nume: valoare”, citit ușor de orice limbaj</span>), construit cu biblioteca ArduinoJson, valori rotunjite la 3 zecimale:</p>
+<pre>{ "drone_id": "W1", "t": 412.5, "seq": 825,
+  "gps":     { "x": 24.202, "y": -0.898, "alt_m": -6.494, "hdop": 0.9, "sats": 11 },
+  "baro":    { "pressure_hpa": 1013.555, "alt_m": -2.53 },
+  "thermal": { "t_max": 19.146, "t_mean": 18.558 },
+  "cmd_vel": { "vx": 0, "vy": 0, "vz": 0 },
+  "mode": "IDLE", "battery_pct": 99.2 }</pre>
+      <div class="tbl"><table>
+        <tr><th>Câmp</th><th>Înțeles</th></tr>
+        <tr><td>drone_id</td><td class="wrap1">cine trimite</td></tr>
+        <tr><td>t</td><td class="wrap1">timpul misiunii în secunde (ceasul simulării, nu ora reală)</td></tr>
+        <tr><td>seq</td><td class="wrap1">număr de ordine; crește la fiecare perioadă <b>chiar dacă mesajul nu pleacă</b>, ca dispecerul să vadă golurile</td></tr>
+        <tr><td>gps</td><td class="wrap1">x, y în metri față de colțul zonei (sistem local, nu grade); alt_m; hdop; sats</td></tr>
+        <tr><td>baro</td><td class="wrap1">presiunea în hPa și altitudinea calculată cu P0 fix = 1013,25 (deci include „vremea”)</td></tr>
+        <tr><td>thermal</td><td class="wrap1">t_max și t_mean în °C</td></tr>
+        <tr><td>cmd_vel</td><td class="wrap1">viteza <b>comandată</b> (nu cea reală); FDI o folosește pentru predicție</td></tr>
+        <tr><td>mode</td><td class="wrap1">IDLE (la sol), SEARCH (caută), DEGRADED (caută cu un senzor de navigație defect), CONFIRM (verifică o victimă), RTB (Return To Base)</td></tr>
+        <tr><td>battery_pct</td><td class="wrap1">baterie în %</td></tr>
+      </table></div>
+      <p>Un senzor fără date are câmpurile <code>null</code>; la GPS <code>sats = 0</code>. Mesajul are ~300 de octeți, de aici bufferul MQTT de 512 B.</p>
+    </div></div>
+  </section>
+
+  <!-- ===================== E ===================== -->
+  <section id="e" class="phase net">
+    <div class="phase-head"><span class="letter">E</span><div><h2>Rețeaua: Wi-Fi, MQTT, broker</h2><p>MQTT e protocolul; brokerul e serverul care îl vorbește.</p></div></div>
+
+    <div class="step"><span class="num">E1</span><div>
+      <h3>Drumul fizic al mesajului</h3>
+      <p>ESP32 → Wi-Fi <code>Wokwi-GUEST</code> → gateway-ul Wokwi (<span class="ex">poarta simulatorului spre internet</span>) → internet → <code>broker.hivemq.com</code>, port TCP 1883 (<span class="ex">TCP = protocol care garantează ordinea și livrarea octeților; 1883 = portul standard MQTT necriptat</span>). Placa rulează în cloud-ul Wokwi, de aceea nu poate ajunge la un broker de pe PC-ul tău și folosește unul public. Dronele Python și dispecerul pot folosi și Mosquitto local (<code>localhost:1883</code>).</p>
+    </div></div>
+
+    <div class="step"><span class="num">E2</span><div>
+      <h3>Conceptele MQTT folosite</h3>
+      <div class="tbl"><table>
+        <tr><th>Concept</th><th>Explicație și unde apare</th></tr>
+        <tr><td>Publish / Subscribe</td><td class="wrap1">expeditorul publică pe un <b>topic</b> (<span class="ex">adresă text cu niveluri separate de /</span>); primește oricine e abonat. Expeditorul nu știe cine citește ⇒ componentele sunt independente.</td></tr>
+        <tr><td>Wildcard <code>+</code></td><td class="wrap1">orice valoare pe un nivel: dispecerul se abonează la <code>…/drone/+/telemetry</code> = toate dronele</td></tr>
+        <tr><td>Wildcard <code>#</code></td><td class="wrap1">orice de aici încolo: panoul ascultă <code>sarswarm/echipa1-40214e/#</code> = tot</td></tr>
+        <tr><td>QoS 0</td><td class="wrap1">„cel mult o dată”, fără confirmare. Telemetria și starea FDI: dacă se pierde una, vine alta în 0,5 s.</td></tr>
+        <tr><td>QoS 1</td><td class="wrap1">„cel puțin o dată”, cu confirmare (PUBACK) și retrimitere. Comenzile, defectele, victimele: nu au voie să se piardă.</td></tr>
+        <tr><td>Retain</td><td class="wrap1">brokerul păstrează ultimul mesaj al topicului. Folosit pentru <code>status</code>, <code>fdi/&lt;id&gt;/state</code> și <code>swarm/plan</code>: un panou pornit mai târziu vede imediat starea.</td></tr>
+        <tr><td>Last Will</td><td class="wrap1">mesajul <code>offline</code> lăsat la conectare; brokerul îl publică dacă placa dispare.</td></tr>
+        <tr><td>Keepalive</td><td class="wrap1">10 s: dacă nu circulă nimic, clientul trimite PINGREQ. Dacă brokerul nu aude nimic 1,5 × 10 = 15 s, consideră clientul mort și publică testamentul.</td></tr>
+        <tr><td>Clean session</td><td class="wrap1">placa se conectează fără sesiune persistentă ⇒ comenzile trimise cât timp era deconectată se pierd. De aceea dispecerul retrimite comenzile (H6).</td></tr>
+      </table></div>
+    </div></div>
+
+    <div class="step"><span class="num">E3</span><div>
+      <h3>Toate topicurile (prefix <code>sarswarm/echipa1-40214e</code>)</h3>
+      <div class="tbl"><table>
+        <tr><th>Topic</th><th>Cine publică → cine ascultă</th><th>QoS / retain</th><th>Conținut</th></tr>
+        <tr><td>drone/&lt;id&gt;/telemetry</td><td class="wrap1">dronă → dispecer, panou</td><td>0</td><td class="wrap1">JSON-ul din D1, 2 Hz</td></tr>
+        <tr><td>drone/&lt;id&gt;/status</td><td class="wrap1">dronă (sau broker, prin Last Will) → dispecer, panou</td><td>1 / retain</td><td class="wrap1"><code>online</code> / <code>offline</code></td></tr>
+        <tr><td>drone/&lt;id&gt;/cmd</td><td class="wrap1">dispecer → dronă</td><td>1</td><td class="wrap1">set_target, set_mode, return_to_base, sync_time…</td></tr>
+        <tr><td>drone/&lt;id&gt;/bus</td><td class="wrap1">W1 → panou, bus_monitor</td><td>0</td><td class="wrap1">contoarele UART/I2C/SPI, la 5 s</td></tr>
+        <tr><td>fdi/&lt;id&gt;/state</td><td class="wrap1">dispecer → dronă (LED), panou</td><td>0 / retain</td><td class="wrap1">starea fiecărui senzor: gps, baro, thermal, link</td></tr>
+        <tr><td>swarm/plan</td><td class="wrap1">dispecer → panou</td><td>0 / retain</td><td class="wrap1">celulele, cine ce caută, victimele candidate/confirmate</td></tr>
+        <tr><td>sim/fault</td><td class="wrap1">panou / experiment → simulatoare</td><td>1</td><td class="wrap1">injectează sau șterge un defect</td></tr>
+        <tr><td>sim/victim</td><td class="wrap1">panou → simulatoare</td><td>1</td><td class="wrap1">add / remove / clear victime</td></tr>
+        <tr><td>sim/truth</td><td class="wrap1">simulator Python → <b>doar</b> panou</td><td>0</td><td class="wrap1">adevărul: poziții reale, victime, ce a văzut camera</td></tr>
+      </table></div>
+      <p>Toate numele de topic se construiesc într-un singur loc: <code>common/topics.py</code>.</p>
+    </div></div>
+  </section>
+
+  <!-- ===================== F ===================== -->
+  <section id="f" class="phase brain">
+    <div class="phase-head"><span class="letter">F</span><div><h2>Dispecerul: primire și memorie</h2><p>dispatcher/mqtt_client.py → main.py → state_store.py, logger.py</p></div></div>
+
+    <div class="step"><span class="num">F1</span><div>
+      <h3>Clientul MQTT</h3>
+      <p>Folosește biblioteca <b>paho-mqtt</b> (<span class="ex">clientul MQTT standard pentru Python</span>), care rulează rețeaua pe un fir de execuție separat (<span class="ex">thread: o „bandă” de lucru paralelă în același program</span>). Se abonează la telemetrie și status pentru toate dronele. Dacă legătura cade, se reconectează cu așteptare crescătoare de la 1 la 30 s (<span class="ex">exponential backoff: nu bombardează serverul</span>). Mesajele se decodează din JSON; cele invalide sunt ignorate. Procesarea are un lacăt (<span class="ex">lock: un singur mesaj prelucrat odată, ca datele să nu se amestece</span>).</p>
+    </div></div>
+
+    <div class="step"><span class="num">F2</span><div>
+      <h3>Verificarea ordinii și a golurilor</h3>
+      <p class="where">state_store.update_telemetry()</p>
+      <ul>
+        <li>Mesaj cu <code>seq</code> mai mic sau egal cu ultimul → <b>stale</b> (<span class="ex">vechi, sosit în dezordine</span>), ignorat.</li>
+        <li>Salt de <code>seq</code> (ex. 825 → 828) → eveniment <code>seq_gap</code> cu 2 mesaje pierdute.</li>
+        <li>Dronă nouă → eveniment <code>drone_seen</code>.</li>
+        <li>Istoric de 200 de eșantioane per dronă (= 100 s la 2 Hz).</li>
+      </ul>
+    </div></div>
+
+    <div class="step"><span class="num">F3</span><div>
+      <h3>Jurnalizarea</h3>
+      <p>În <code>logs/&lt;run_id&gt;/</code>: <code>telemetry.jsonl</code> (<span class="ex">JSON Lines: un obiect JSON pe fiecare rând</span>), <code>telemetry.csv</code> (<span class="ex">tabel simplu, separat prin virgule, pentru Excel</span>), <code>events.jsonl</code>, plus fluxurile <code>residuals</code>, <code>fdi</code>, <code>plan</code>. Din ele se pot reface toate graficele după rulare.</p>
+    </div></div>
+
+    <div class="step"><span class="num">F4</span><div>
+      <h3>Sincronizarea ceasului</h3>
+      <p class="where">_maybe_sync_clock()</p>
+      <p>Placa pornește cu t = 0 la fiecare repornire și poate rula mai încet decât timpul real, deci ceasul ei rămâne în urma roiului. Cum vremea (presiunea de bază) depinde de t, W1 ar fi în „altă vreme” decât vecinii, iar FDI ar vedea asta ca bias de barometru (~2,5 m după 900 s). Dacă diferența față de mediana ceasurilor celorlalte drone depășește 30 s, dispecerul îi trimite <code>sync_time</code> cu ora roiului.</p>
+    </div></div>
+
+    <div class="step"><span class="num">F5</span><div>
+      <h3>Ordinea pe fiecare mesaj</h3>
+<pre>1. verificare seq / stocare / jurnal
+2. sincronizare ceas (doar în modul live)
+3. FDI: verificare timeout-uri pentru toate dronele, apoi process(mesaj)
+4. aplicarea schimbărilor FDI: publică fdi/&lt;id&gt;/state, anunță coordonatorul
+5. coordonator: update(mesaj) + tick() → comenzi
+6. plan publicat doar dacă s-a schimbat, cel mult o dată la 2 s</pre>
+      <p>Pe lângă asta, <code>tick()</code> periodic verifică timeout-urile chiar dacă nu vin mesaje (altfel o dronă căzută n-ar fi observată). Un mesaj <code>offline</code> pe status marchează imediat legătura ca FAULTY.</p>
+    </div></div>
+  </section>
+
+  <!-- ===================== G ===================== -->
+  <section id="g" class="phase brain">
+    <div class="phase-head"><span class="letter">G</span><div><h2>FDI: detecția și izolarea defectelor</h2><p>Patru etape, pentru fiecare dronă: reziduuri → detectori → izolare → mașină de stări.</p></div></div>
+
+    <div class="step"><span class="num">G1</span><div>
+      <h3>Reziduurile</h3>
+      <p class="where">dispatcher/fdi/residuals.py</p>
+      <p><b>Reziduu</b> = valoarea măsurată − valoarea estimată din alte surse (<span class="ex">dacă senzorul e sănătos, reziduul e doar zgomot, centrat pe 0</span>). Apoi se normalizează: <b>z = r / σ</b> (<span class="ex">câte „abateri standard” e departe de normal; |z| &gt; 3 e foarte rar pentru zgomot: ~0,3 % din cazuri</span>).</p>
+      <div class="tbl"><table>
+        <tr><th>Flux</th><th>Formula / ce compară</th><th>σ</th></tr>
+        <tr><td>gps_model_x / _y</td><td class="wrap1">poziția GPS − poziția prezisă integrând <code>cmd_vel</code> (<span class="ex">dead-reckoning = navigație estimată din viteză și timp</span>). Predicția e „ancorată” la GPS cu un filtru alfa-beta (α = 0,05: se apropie încet de GPS, cât timp GPS-ul e de încredere). Incertitudinea predicției crește cu √timp (0,2 m/√s).</td><td>2,5 m</td></tr>
+        <tr><td>alt_baro_gps</td><td class="wrap1">altitudinea barometrică − altitudinea GPS − decalajul comun de vreme estimat din roi</td><td>3,1 m</td></tr>
+        <tr><td>baro_dyn</td><td class="wrap1">barometrul − referința obținută integrând viteza verticală comandată (<span class="ex">consistență dinamică: dacă drona n-a urcat, nici barometrul n-are voie să urce</span>)</td><td>0,5 m</td></tr>
+        <tr><td>swarm_baro</td><td class="wrap1">(baro − z_DR) al dronei − mediana aceleiași mărimi la vecini (rază 800 m, minim 2 vecini, date de ≤ 5 s). Vremea e aceeași pentru toți, deci se anulează; rămâne doar defectul. Prinde drift-urile lente.</td><td>0,5 m</td></tr>
+        <tr><td>thermal_local</td><td class="wrap1"><code>t_mean</code> − <b>harta termică de consens</b>: celule de 10 m, se iau eșantioanele de pe o rază de 20 m, minimum 3, maxim 50 per celulă, doar de la camere considerate sănătoase; propriile eșantioane din ultimele 20 s sunt excluse (<span class="ex">altfel drona s-ar compara cu ea însăși</span>)</td><td>1,5 °C</td></tr>
+        <tr><td>thermal_swarm</td><td class="wrap1"><code>t_mean</code> − mediana roiului, doar când harta nu are date în zonă. Fundalul diferă între zone, deci e verificat doar cu pragul (erori grosolane).</td><td>2,0 °C</td></tr>
+      </table></div>
+      <ul>
+        <li><b>Gating</b> (<span class="ex">poartă</span>): când |z| &gt; 3, referințele nu se mai actualizează. Altfel filtrul ar „învăța” defectul și reziduul ar dispărea.</li>
+        <li><b>Încălzire</b>: primele eșantioane folosesc α = max(0,05; 1/n), adică media cumulată, ca eroarea primului eșantion să nu persiste.</li>
+        <li><b>Manevre</b>: o schimbare de viteză comandată ≥ 1 m/s re-ancorează rapid referințele (α = 0,3, 4 eșantioane).</li>
+        <li>După un defect GPS „în treaptă” care s-a terminat (|z| &lt; 2 pe 6 eșantioane), predicția se re-ancorează pe GPS.</li>
+      </ul>
+    </div></div>
+
+    <div class="step"><span class="num">G2</span><div>
+      <h3>Detectorii statistici</h3>
+      <p class="where">dispatcher/fdi/detectors.py · un set (DetectorBank) per flux</p>
+      <div class="tbl"><table>
+        <tr><th>Detector</th><th>Regulă</th><th>Parametri</th><th>Prinde</th></tr>
+        <tr><td>K din N</td><td class="wrap1">|z| &gt; z_max în cel puțin k din ultimele n eșantioane</td><td>z_max 3, k = 3, n = 5</td><td class="wrap1">salturi, bias mare, spike-uri</td></tr>
+        <tr><td>CUSUM</td><td class="wrap1">sumă cumulativă pe ambele sensuri: <code>S⁺ = min(16, max(0, S⁺ + z − 0,5))</code>, analog <code>S⁻</code> cu −z; alarmă dacă S &gt; 8</td><td>k 0,5, h 8, plafon 16</td><td class="wrap1">bias mic, drift (abateri mici care se adună)</td></tr>
+        <tr><td>Raport de varianță</td><td class="wrap1">varianța lui z pe ultimele 20 de eșantioane &gt; 4 (normal ar fi 1)</td><td>fereastră 20, prag 4</td><td class="wrap1">zgomot crescut</td></tr>
+        <tr><td>Stuck</td><td class="wrap1">varianța <b>valorii brute</b> pe 10 eșantioane / σ² &lt; 0,01 (<span class="ex">un senzor real are mereu zgomot; dacă nu se mai mișcă deloc, e blocat</span>)</td><td>fereastră 10</td><td class="wrap1">senzor înghețat</td></tr>
+        <tr><td>Timeout</td><td class="wrap1">nu au venit mesaje 4 perioade (2 s); în modul broker public, 15 s</td><td>missing_msgs 4</td><td class="wrap1">pierderea legăturii (dropout)</td></tr>
+        <tr><td>Null / fizic</td><td class="wrap1">câmpuri lipsă repetate; temperatură în afara −10…60 °C</td><td>—</td><td class="wrap1">dropout de senzor, valori imposibile</td></tr>
+      </table></div>
+      <p>De ce plafonul CUSUM la 16: după ce defectul dispare, suma coboară cu 0,5 pe eșantion; fără plafon ar putea rămâne în alarmă foarte mult timp. Cu plafon, revenirea durează cel mult ~16 eșantioane (8 s). Un reziduu indisponibil (<code>None</code>) nu schimbă starea detectorilor, dar nici nu dă alarmă.</p>
+    </div></div>
+
+    <div class="step"><span class="num">G3</span><div>
+      <h3>Izolarea: cine e vinovat</h3>
+      <p class="where">dispatcher/fdi/isolation.py · isolate()</p>
+      <p>Un reziduu e <b>activ</b> dacă oricare detector al oricărui flux al lui e în alarmă. <b>Matricea de semnături</b> (<span class="ex">tabel: ce reziduuri „se aprind” când un anumit senzor e defect</span>):</p>
+      <div class="tbl"><table>
+        <tr><th></th><th>gps_model</th><th>alt_baro_gps</th><th>baro_dyn</th><th>swarm_baro</th><th>thermal_local</th></tr>
+        <tr><td>GPS</td><td>1</td><td>1</td><td>0</td><td>0</td><td>0</td></tr>
+        <tr><td>Barometru</td><td>0</td><td>1</td><td>1</td><td>1</td><td>0</td></tr>
+        <tr><td>Cameră</td><td>0</td><td>0</td><td>0</td><td>0</td><td>1</td></tr>
+      </table></div>
+      <ul>
+        <li><code>alt_baro_gps</code> e comun GPS-ului și barometrului. E atribuit GPS-ului doar dacă reziduurile proprii barometrului (baro_dyn, swarm_baro, cu σ ≈ 0,5 m, deci mult mai sensibile) sunt liniștite.</li>
+        <li>Un defect GPS doar pe orizontală aprinde numai <code>gps_model</code>.</li>
+        <li><b>Dovezi directe</b> (încredere 1,0): <code>stuck</code>, <code>null</code>, <code>phys</code> per senzor, <code>timeout</code> pentru toată drona.</li>
+        <li><b>Încrederea</b> (confidence) = fracțiunea din reziduurile semnăturii care sunt active, minimum 0,5.</li>
+        <li><b>Camera, regulă specială (§16.4)</b>: confirmarea FAULTY cere ca abaterea să persiste pe cel puțin 2 celule ale hărții și pe cel puțin 30 m de drum, cu |z| ≥ 1. Motiv: o singură zonă caldă poate fi o victimă reală, nu un defect.</li>
+      </ul>
+    </div></div>
+
+    <div class="step"><span class="num">G4</span><div>
+      <h3>Clasificarea tipului de defect</h3>
+      <p class="where">classify() · se uită la fluxul principal al senzorului, de la 30 s înainte de debut</p>
+      <ol>
+        <li><code>null</code> sau <code>timeout</code> → <b>dropout</b>; <code>stuck</code> → <b>stuck</b>.</li>
+        <li>Prea puține eșantioane (&lt; 6) → provizoriu <b>bias</b>; tipul se re-estimează pe măsură ce vin date.</li>
+        <li>Abatere standard a lui z &gt; 2 și medie ≈ 0 → <b>spike</b> (dacă &lt; 30 % din eșantioane depășesc pragul) sau <b>noise</b>.</li>
+        <li>Barometru / cameră, valoarea variază ≥ 5 unități, iar eroarea se explică mai bine prin valoare decât prin timp (SSE<sub>scală</sub> &lt; 0,5 · SSE<sub>timp</sub>) → <b>scale</b>. (<span class="ex">SSE = suma pătratelor erorilor: cât de prost se potrivește un model</span>)</li>
+        <li>Cu cel puțin 12 eșantioane după debut: panta reziduului semnificativă (t-statistic &gt; 4) sau modelul „rampă” mult mai bun decât „treaptă” (SSE<sub>rampă</sub> &lt; 0,8 · SSE<sub>treaptă</sub>) → <b>drift</b>.</li>
+        <li>Altfel: la GPS, abatere medie ≥ 30 m → <b>jump</b>, altfel <b>bias</b>; la ceilalți, <b>bias</b>.</li>
+      </ol>
+    </div></div>
+
+    <div class="step"><span class="num">G5</span><div>
+      <h3>Mașina de stări (una per senzor + link)</h3>
+      <p class="where">dispatcher/fdi/state_machine.py</p>
+<pre>        dovadă                 dovada persistă 5 pași (2,5 s)
+  OK ───────────► SUSPECT ─────────────────────────────► FAULTY
+   ▲                 │ dovada dispare                      │ dovada dispare
+   │◄────────────────┘ (alarmă trecătoare)                 ▼
+   │                                                 RECOVERING
+   └──────────── 20 de pași fără dovadă (10 s) ◄───────────┤
+                                                           │ dovada revine
+                                        FAULTY ◄───────────┘ (defect intermitent)</pre>
+      <ul>
+        <li><b>Persistența</b> (5 pași) previne alarmele false din zgomot.</li>
+        <li><b>Histereza</b> (<span class="ex">întârziere intenționată la revenire, ca starea să nu „pâlpâie”</span>, 20 de pași) previne declararea prea grăbită a reparării.</li>
+        <li><b>Link</b> poate trece direct în FAULTY (lipsa mesajelor e deja persistentă prin definiție).</li>
+        <li>La fiecare schimbare se publică <code>fdi/&lt;id&gt;/state</code> cu: status, <code>fault_type_est</code>, <code>confidence</code>, <code>t_onset</code> (debut), <code>t_detect</code> (confirmare).</li>
+        <li>Când camera devine FAULTY, eșantioanele ei de pe hartă de la debut − 60 s încoace sunt șterse, ca să nu „otrăvească” harta celorlalți.</li>
+        <li>La revenirea la OK, detectorii fluxurilor senzorului se resetează.</li>
+      </ul>
+    </div></div>
+  </section>
+
+  <!-- ===================== H ===================== -->
+  <section id="h" class="phase brain">
+    <div class="phase-head"><span class="letter">H</span><div><h2>Coordonatorul roiului</h2><p>dispatcher/swarm/coordinator.py, planner.py, reallocation.py</p></div></div>
+
+    <div class="step"><span class="num">H1</span><div>
+      <h3>Împărțirea zonei</h3>
+      <p>Zona de 500 × 500 m e împărțită într-o grilă de 10 × 10 = <b>100 de celule</b> de 50 × 50 m. Alocarea inițială e <b>lawnmower</b> (<span class="ex">„mașina de tuns iarba”: parcurgere șerpuită, rând cu rând</span>): ordinea șerpuită a grilei e tăiată în benzi continue, câte una per dronă. Alocarea pornește la 1 s după start, ca dronele să apuce să se anunțe.</p>
+    </div></div>
+
+    <div class="step"><span class="num">H2</span><div>
+      <h3>Traseul într-o celulă</h3>
+      <p class="where">planner.cell_path()</p>
+      <p>Treceri paralele cu axa y, distanțate cu cel mult 2 × FOV = 20 m (<span class="ex">camera vede 10 m în fiecare parte, deci benzile se ating și nu rămân goluri</span>): <code>⌈50/20⌉ = 3 treceri</code>, la 1/6, 3/6 și 5/6 din lățimea celulei (≈ 8,3 m, 25 m, 41,7 m), la 30 m altitudine. Din cele 4 variante (sens pe x × sens pe y) se alege cea care începe cel mai aproape de dronă. Traseul pleacă printr-o singură comandă <code>set_target</code> cu toate waypoint-urile. Celula e terminată când poziția estimată ajunge la ≤ 5 m de capătul traseului.</p>
+    </div></div>
+
+    <div class="step"><span class="num">H3</span><div>
+      <h3>Reacția la FDI</h3>
+      <p class="where">on_fdi()</p>
+      <div class="tbl"><table>
+        <tr><th>Situație</th><th>Reacție</th></tr>
+        <tr><td>GPS sau baro FAULTY</td><td class="wrap1">mod <b>DEGRADED</b>: continuă căutarea (pe dead-reckoning, respectiv pe altitudinea comandată)</td></tr>
+        <tr><td>GPS pe dead-reckoning prea mult</td><td class="wrap1">eroarea estimată crește cu 0,1 m/s; peste 50 m → retragere (<code>gps_dr_limit</code>)</td></tr>
+        <tr><td>Cameră FAULTY</td><td class="wrap1">celulele acoperite după debut − 30 s devin „neverificate” și se pun înapoi în coadă; observațiile ei de victime după debut se șterg; drona e retrasă (RTB)</td></tr>
+        <tr><td>≥ 2 senzori critici defecți</td><td class="wrap1">retragere (motiv de ex. <code>gps+baro</code>)</td></tr>
+        <tr><td>Link FAULTY</td><td class="wrap1">retragere (<code>link</code>)</td></tr>
+        <tr><td>Retragere</td><td class="wrap1">comandă <code>set_mode RTB</code> + <code>return_to_base</code>; celula curentă și cele din coadă se redistribuie</td></tr>
+      </table></div>
+    </div></div>
+
+    <div class="step"><span class="num">H4</span><div>
+      <h3>Redistribuirea și reprimirea</h3>
+      <ul>
+        <li><b>Redistribuire</b> (reallocation.py): fiecare celulă rămasă merge la drona disponibilă cu cost minim, <b>cost = încărcare + distanță</b> (<span class="ex">câte celule are deja în coadă + cât de departe e</span>).</li>
+        <li><b>Preluare</b>: o dronă nou venită „fură” celule din coada celei mai încărcate și începe de la capătul cel mai apropiat de ea.</li>
+        <li><b>Celule orfane</b> (rămase fără nicio dronă, de ex. când singura dronă a fost retrasă) sunt adoptate de dronele care se înregistrează sau revin.</li>
+        <li><b>Reprimire</b>: drona retrasă revine în misiune când motivul nu mai e valabil: link OK după histereză; camera reparată și văzută OK; GPS OK; sau mai puțin de 2 senzori critici defecți.</li>
+        <li>Când nu mai are celule, drona primește RTB (<code>agent_done</code>).</li>
+      </ul>
+    </div></div>
+
+    <div class="step"><span class="num">H5</span><div>
+      <h3>Victimele: de la candidat la confirmare</h3>
+      <ol>
+        <li>O citire cu <code>t_max &gt; 26 °C</code> de la o cameră utilizabilă (nu FAULTY) devine <b>candidat</b>; citirile la mai puțin de 30 m una de alta se grupează.</li>
+        <li>Poziția estimată = centroidul observațiilor ponderat cu t_max (<span class="ex">citirile mai calde sunt mai aproape de victimă</span>).</li>
+        <li>La 3 s după ultima observație, o <b>altă dronă</b> (cu camera OK) e trimisă în mod CONFIRM să zboare un pătrat de ±10 m în jurul candidatului.</li>
+        <li><b>Confirmată</b> când a fost văzută de cel puțin 2 drone diferite (<span class="ex">o singură cameră defectă nu poate inventa o victimă</span>). Dacă există o singură dronă disponibilă: confirmare dacă observațiile ei persistă 5 s.</li>
+        <li>Fără confirmare în 120 s → <b>respinsă</b>.</li>
+      </ol>
+    </div></div>
+
+    <div class="step"><span class="num">H6</span><div>
+      <h3>Comenzile pierdute</h3>
+      <p>Coordonatorul compară modul raportat în telemetrie cu cel comandat. Dacă diferă mai mult de 3 s, retrimite ultima comandă: RTB, sau <code>set_mode</code> + <code>set_target</code> pentru celula curentă (eveniment <code>cmd_resync</code>). Necesar pentru că placa se poate deconecta scurt, iar comenzile trimise atunci se pierd (clean session).</p>
+    </div></div>
+
+    <div class="step"><span class="num">H7</span><div>
+      <h3>Planul</h3>
+      <p>Pe <code>swarm/plan</code> (retained), cel mult o dată la 2 s și doar dacă s-a schimbat ceva: starea fiecărei celule (în așteptare / activă / acoperită / neverificată), ce caută fiecare dronă, modurile, victimele candidate și confirmate.</p>
+    </div></div>
+  </section>
+
+  <!-- ===================== I ===================== -->
+  <section id="i" class="phase net">
+    <div class="phase-head"><span class="letter">I</span><div><h2>Drumul înapoi la dronă</h2><p>Tot prin broker, în sens invers.</p></div></div>
+
+    <div class="step"><span class="num">I1</span><div>
+      <h3>Primirea pe placă</h3>
+      <p class="where">on_message() în timpul mqtt.loop()</p>
+      <ul>
+        <li><code>…/sim/victim</code> → adaugă / șterge victime în tabela plăcii (maximum 32), cu aceleași ID-uri ca lumea Python.</li>
+        <li><code>…/sim/fault</code> → injectează defectul sau, la <code>clear_fault</code>, îl șterge.</li>
+        <li><code>…/drone/W1/cmd</code> → pusă într-o <b>coadă</b> (<span class="ex">dacă e plină, se renunță la cea mai veche</span>), nu executată imediat.</li>
+        <li><code>…/fdi/W1/state</code> → se salvează starea celor 4 „senzori” (gps, baro, thermal, link).</li>
+      </ul>
+    </div></div>
+
+    <div class="step"><span class="num">I2</span><div>
+      <h3>Executarea comenzilor</h3>
+      <p>Comenzile din coadă se aplică la granița următoarei perioade de telemetrie, ca o comandă să nu schimbe ținta la jumătatea unui pas de calcul.</p>
+      <div class="tbl"><table>
+        <tr><th>Comandă</th><th>Efect pe dronă</th></tr>
+        <tr><td>set_target</td><td class="wrap1">înlocuiește lista de waypoint-uri (traseul celulei)</td></tr>
+        <tr><td>set_mode</td><td class="wrap1">schimbă modul raportat: SEARCH, DEGRADED, CONFIRM, RTB…</td></tr>
+        <tr><td>return_to_base</td><td class="wrap1">zboară la bază și coboară; la sosire → IDLE</td></tr>
+        <tr><td>sync_time</td><td class="wrap1">ceasul misiunii sare la ora roiului (pe serial: <code>clock: t=… -&gt; …</code>)</td></tr>
+        <tr><td>inject_fault / clear_fault</td><td class="wrap1">defecte, ca pe <code>sim/fault</code></td></tr>
+      </table></div>
+    </div></div>
+
+    <div class="step"><span class="num">I3</span><div>
+      <h3>LED-urile și OLED-ul</h3>
+      <p><b>LED-uri</b>: cea mai gravă stare dintre senzorii primei drone. Verde = toți OK; galben = cel puțin unul SUSPECT sau RECOVERING; roșu = cel puțin unul FAULTY.</p>
+      <p><b>OLED</b>, redesenat la 0,5 s:</p>
+<pre>W1 SEARCH t=412          ← drona, modul, timpul misiunii
+x125 y240 z30.0          ← poziția adevărată din model
+G:OK B:FAUL              ← starea FDI: GPS, Baro
+T:OK L:OK                ← Thermal, Link
+bat 92% MQTT             ← baterie, conectat sau "----"
+sonar 1.23m a=1.00g      ← sonar și accelerometru
+err U0 I0 S0             ← erori pe UART / I2C / SPI
+POT baro +5.0m           ← doar dacă potențiometrul e activ</pre>
+      <p>De aici bucla se reia de la B2 cu noua comandă.</p>
+    </div></div>
+  </section>
+
+  <!-- ===================== J ===================== -->
+  <section id="j" class="phase ui">
+    <div class="phase-head"><span class="letter">J</span><div><h2>Panoul operatorului</h2><p>operator_panel/ · <code>python -m operator_panel</code> → http://localhost:8765</p></div></div>
+
+    <div class="step"><span class="num">J1</span><div>
+      <h3>Arhitectura panoului</h3>
+      <p>Un server web Python local + o pagină HTML/JavaScript. Pagina cere periodic date de la server (<span class="ex">polling: întreabă din când în când „ce e nou?”</span>) prin rute HTTP:</p>
+      <div class="tbl"><table>
+        <tr><th>Rută</th><th>Ce dă / ce face</th></tr>
+        <tr><td>GET /api/state</td><td class="wrap1">harta, dronele, victimele, evenimentele, starea simulării și a brokerului</td></tr>
+        <tr><td>GET /api/packets</td><td class="wrap1">mesajele MQTT noi (filtrate), debit pe categorii</td></tr>
+        <tr><td>GET /api/history</td><td class="wrap1">istoricul senzorilor unei drone, lângă adevăr (pentru grafice)</td></tr>
+        <tr><td>GET /api/logs</td><td class="wrap1">ieșirea proceselor pornite din panou</td></tr>
+        <tr><td>POST /api/sim/start, /stop</td><td class="wrap1">pornește/oprește dispecerul și dronele (număr, viteză, FDI on/off, scenariu)</td></tr>
+        <tr><td>POST /api/broker/start</td><td class="wrap1">pornește Mosquitto în Docker</td></tr>
+        <tr><td>POST /api/fault, /api/clear</td><td class="wrap1">publică pe <code>sim/fault</code></td></tr>
+        <tr><td>POST /api/victim</td><td class="wrap1">publică pe <code>sim/victim</code></td></tr>
+      </table></div>
+    </div></div>
+
+    <div class="step"><span class="num">J2</span><div>
+      <h3>Ce afișează</h3>
+      <ul>
+        <li>Harta cu celulele (din plan), dronele (poziția raportată și, la dronele Python, cea reală), urmele, victimele (candidate, confirmate, reale).</li>
+        <li>O dronă offline apare gri, punctat, „Wx offline”, la ultima poziție sau la bază.</li>
+        <li>Starea FDI a fiecărui senzor, tipul estimat și încrederea.</li>
+        <li>Grafice măsurat vs. adevărat (la W1, fără adevăr, doar telemetria).</li>
+        <li>Jurnalul de pachete MQTT și explicațiile: de ce o victimă a fost sau nu găsită (din <code>sim/truth</code>: ce a văzut efectiv camera la trecere).</li>
+        <li>În modul broker public, panoul tolerează pauze de până la 15 s ale plăcii înainte s-o considere pierdută (tab-ul Wokwi din fundal poate îngheța).</li>
+      </ul>
+    </div></div>
+  </section>
+
+  <!-- ===================== K ===================== -->
+  <section id="k" class="phase exq">
+    <div class="phase-head"><span class="letter">K</span><div><h2>Cum se verifică totul</h2><p>Teste automate, experimente, rezultate.</p></div></div>
+
+    <div class="step"><span class="num">K1</span><div>
+      <h3>Dronele Python vs. W1</h3>
+      <p>D1…D5 (<code>drone_sim/</code>) au același model (B2–B5) și același format de mesaj, dar senzorii sunt funcții Python (<code>sensors.py</code>), deci partea C lipsește. Pentru dispecer, W1 și D1 sunt identice. W1 dovedește în plus că citirea pe UART, I2C și SPI merge la nivel de fir.</p>
+    </div></div>
+
+    <div class="step"><span class="num">K2</span><div>
+      <h3>Testele automate: 192</h3>
+      <p class="where">pytest · tests/</p>
+      <ul>
+        <li>Pe fiecare etapă: senzori, defecte, dronă, reziduuri, detectori, izolare, dispecer, roi, panou, decodor VCD.</li>
+        <li><b>End-to-end</b> (<span class="ex">cap-coadă</span>): simulator → dispecer în același proces, ceas accelerat.</li>
+        <li><b>Firmware</b>: <code>sketch.ino</code> e compilat pe PC cu gcc (<span class="ex">compilator C/C++</span>), cu versiuni „de test” ale bibliotecilor Arduino din <code>tests/host/</code>, și comparat cu modelul Python: aceleași rezultate.</li>
+      </ul>
+    </div></div>
+
+    <div class="step"><span class="num">K3</span><div>
+      <h3>Experimentele</h3>
+      <p class="where">experiments/run_experiment.py → evaluate.py</p>
+      <p>13 scenarii (fără defecte, GPS bias/jump, baro drift/stuck, cameră bias/scale/stuck, dropout, mai multe drone, două defecte pe aceeași dronă, intermitent, Wokwi) × mai multe semințe × două moduri: <b>cu FDI</b> și <b>baseline</b> (<span class="ex">fără FDI, pentru comparație</span>). Rulează fără MQTT, în același proces, cu ceasul simulării cât de repede poate (<span class="ex">fast-forward: 30 de minute de misiune în câteva secunde</span>).</p>
+      <p>Metrici (<span class="ex">măsurători de performanță</span>): rata de detecție, alarmele false, întârzierea de detecție, corectitudinea izolării (senzorul corect) și a tipului, plus impactul asupra misiunii (acoperire, victime găsite).</p>
+      <p><b>Rezultat</b>: în toate cele 120 de rulări, 70/70 de defecte detectate și 0 alarme false. Optimizarea codului FDI a redus timpul de calcul cu 34 %, cu ieșiri identice octet cu octet; întârzierea medie pe cameră a scăzut de la ~30 s la ~21 s.</p>
+    </div></div>
+  </section>
+
+  <!-- ===================== EXAMPLE ===================== -->
+  <section id="ex" class="phase brain">
+    <div class="phase-head"><span class="letter">L</span><div><h2>Exemplu complet: rotești potențiometrul la jumătate</h2><p>Același flux, urmărit pe un singur defect, cu W1 în roi alături de dronele Python.</p></div></div>
+    <div class="timeline">
+      <div class="tl"><b>t = 0</b><div>pot ≈ 0,5 ⇒ +5 m pe barometru (B6). OLED: <code>POT baro +5.0m</code>. Presiunea trimisă cipului scade cu ~0,6 hPa.</div></div>
+      <div class="tl"><b>≤ 0,5 s</b><div>Următoarea telemetrie: <code>baro.alt_m</code> sare cu 5 m. ESP32 îl citește corect pe I2C (pentru magistrală totul e <code>OK</code>: defectul e în valoare, nu în comunicație).</div></div>
+      <div class="tl"><b>primul mesaj</b><div>La dispecer: <code>swarm_baro</code> și <code>baro_dyn</code> au z ≈ 5/0,5 = 10; <code>alt_baro_gps</code> z ≈ 1,6 (sub prag); <code>gps_model</code> liniștit. CUSUM: S⁺ = 10 − 0,5 = 9,5 &gt; 8 ⇒ alarmă din primul eșantion. Izolare: reziduurile proprii barometrului ⇒ <b>barometrul</b>. Stare <b>SUSPECT</b>; LED galben.</div></div>
+      <div class="tl"><b>+2,5 s</b><div>Dovada persistă 5 pași ⇒ <b>FAULTY</b>, tip estimat <b>bias</b>. Se publică <code>fdi/W1/state</code>; LED roșu, OLED <code>B:FAUL</code>, panoul îl arată roșu.</div></div>
+      <div class="tl"><b>imediat</b><div>Coordonator: un singur senzor critic defect, și e barometrul ⇒ W1 trece în <b>DEGRADED</b> (<code>set_mode</code>) și continuă căutarea pe altitudinea comandată. Nu e retrasă.</div></div>
+      <div class="tl"><b>rotești înapoi</b><div>Reziduurile revin la ~0 ⇒ <b>RECOVERING</b> (galben). CUSUM coboară de la plafonul 16 cu 0,5 pe eșantion, apoi trebuie 20 de pași fără dovadă ⇒ <b>OK</b> (verde) după aproximativ 10–20 s. Modul revine la SEARCH.</div></div>
+    </div>
+    <div class="note" style="margin-top:14px"><b>Dacă W1 zboară singură</b> (fără drone Python), <code>swarm_baro</code> nu are vecini (minimum 2), deci detecția se bazează pe <code>baro_dyn</code>. Funcționează, dar cu mai puține dovezi. De aceea proiectul e gândit pentru roi: senzorii vecinilor sunt referința.</div>
+  </section>
+
+  <!-- ===================== Q&A ===================== -->
+  <section id="qa" class="phase exq">
+    <div class="phase-head"><span class="letter">?</span><div><h2>Întrebări probabile de la profesor</h2><p>Răspunsuri scurte, gata de spus.</p></div></div>
+    <div class="qa">
+      <div class="q"><h4>De ce MQTT și nu HTTP?</h4><p>MQTT e făcut pentru dispozitive mici și rețele nesigure: antet de doar 2 octeți, conexiune permanentă, publish/subscribe (componentele nu se cunosc între ele), QoS pentru mesajele importante, Last Will pentru detecția dispariției. Cu HTTP, fiecare dronă ar trebui să știe adresa dispecerului și să facă o cerere nouă de 2 ori pe secundă.</p></div>
+      <div class="q"><h4>Ce e diferența dintre MQTT și broker?</h4><p>MQTT e protocolul (regulile). Brokerul e serverul (HiveMQ public sau Mosquitto local) care primește mesajele și le dă abonaților. Nu există un pas „MQTT → broker”.</p></div>
+      <div class="q"><h4>De ce ESP32 trimite date senzorilor ca să le citească înapoi? Nu e circular?</h4><p>E Hardware-in-the-Loop. În simulare nu există fenomene fizice, deci modelul le generează. Ce testăm e codul de pe ESP32: protocolul UART, I2C, SPI, checksum-uri, CRC, tratarea erorilor. Telemetria e construită <b>doar</b> din valorile decodate de pe fire. Pe o dronă reală, linia HIL dispare și restul codului rămâne la fel.</p></div>
+      <div class="q"><h4>De ce trei protocoale diferite?</h4><p>Pentru că senzorii reali folosesc toate trei: GPS-urile scot NMEA pe UART, barometrele (BMP280) sunt pe I2C, camerele/senzorii rapizi pe SPI. Proiectul arată că firmware-ul le stăpânește pe toate.</p></div>
+      <div class="q"><h4>Cum știe dispecerul ce senzor e defect, dacă nu i se spune?</h4><p>Prin redundanță analitică: compară fiecare senzor cu alte surse (alt senzor, modelul de mișcare, vecinii din roi, harta termică comună). Diferențele (reziduurile) trec prin teste statistice, iar matricea de semnături arată ce senzor explică tiparul de reziduuri active.</p></div>
+      <div class="q"><h4>Ce e un reziduu și de ce se împarte la σ?</h4><p>Reziduul e măsurat − estimat. Se împarte la σ (zgomotul normal) ca toate reziduurile să fie pe aceeași scară: z = 3 înseamnă „de 3 ori mai mare decât zgomotul tipic”, indiferent că e în metri sau grade.</p></div>
+      <div class="q"><h4>De ce mai mulți detectori, nu doar un prag?</h4><p>Defectele arată diferit. Un salt mare îl prinde pragul (K din N); un drift de 0,05 m/s nu depășește pragul mult timp, dar CUSUM adună abaterile mici; zgomotul crescut îl prinde varianța; un senzor blocat nu are reziduu mare, dar are varianță zero.</p></div>
+      <div class="q"><h4>Cum evitați alarmele false?</h4><p>Pragul de 3σ, persistența de 5 pași pentru FAULTY, gating-ul referințelor, excluderea fluxurilor fără date și regula termică (2 celule și 30 m de drum). Rezultat: 0 alarme false în 120 de rulări, inclusiv scenariul fără defecte.</p></div>
+      <div class="q"><h4>De ce durează revenirea mai mult decât detecția?</h4><p>Intenționat. Histereza de 20 de pași (10 s) și coborârea CUSUM de la plafon garantează că senzorul e cu adevărat reparat; altfel un defect intermitent ar face starea să „pâlpâie”.</p></div>
+      <div class="q"><h4>De ce camera termică e cea mai greu de diagnosticat?</h4><p>Nu are o mărime fizică „corectă” cu care s-o compari direct: o temperatură mare poate fi o victimă reală. Referința e harta termică construită de celelalte drone, care există doar unde a mai zburat cineva. De aceea cere confirmare pe 2 celule și 30 m.</p></div>
+      <div class="q"><h4>Ce se întâmplă dacă se pierde legătura cu o dronă?</h4><p>Timeout după 4 mesaje lipsă (2 s) sau imediat la <code>offline</code> (Last Will). Link → FAULTY, drona e retrasă, celulele ei redistribuite. Când revine și link-ul e OK după histereză, e reprimită și adoptă celulele orfane. Comenzile pierdute se retrimit după 3 s.</p></div>
+      <div class="q"><h4>Cum se confirmă o victimă?</h4><p>t_max &gt; 26 °C ⇒ candidat; o altă dronă cu camera sănătoasă e trimisă să verifice; confirmată când au văzut-o 2 drone diferite (sau o singură dronă disponibilă, 5 s la rând). Așa o cameră defectă nu poate inventa victime.</p></div>
+      <div class="q"><h4>De ce barometrul și GPS-ul defect nu retrag drona, dar camera da?</h4><p>Cu GPS sau barometru defect, drona poate naviga în continuare (dead-reckoning, altitudine comandată), deci e mai util să continue în DEGRADED. Fără cameră, drona nu mai poate căuta victime, deci e retrasă, iar celulele zburate după defect se re-caută.</p></div>
+      <div class="q"><h4>De ce coordonate în metri, nu latitudine/longitudine?</h4><p>Zona e mică (500 m), deci un sistem local cartezian e exact și simplu: distanțele se calculează direct cu Pitagora. Un GPS real ar fi convertit în acest sistem la start.</p></div>
+      <div class="q"><h4>Ce face seq?</h4><p>Numărul de ordine al mesajului. Crește chiar dacă mesajul nu pleacă, deci dispecerul vede câte s-au pierdut și ignoră mesajele vechi sosite în dezordine.</p></div>
+      <div class="q"><h4>De ce QoS 0 la telemetrie și QoS 1 la comenzi?</h4><p>Telemetria vine de 2 ori pe secundă: un mesaj pierdut e înlocuit imediat, iar confirmările ar dubla traficul. O comandă pierdută ar lăsa drona fără misiune, deci are nevoie de confirmare și retrimitere.</p></div>
+      <div class="q"><h4>De ce broker public pentru Wokwi?</h4><p>Simulatorul Wokwi din browser rulează în cloud și nu poate ajunge la <code>localhost</code>-ul tău. Cu Wokwi pentru VS Code s-ar putea folosi brokerul local prin gateway-ul privat <code>host.wokwi.internal</code>.</p></div>
+      <div class="q"><h4>Ce e cel mai greu de implementat?</h4><p>Diagnoza camerei termice (fără referință fixă, confuzie cu victimele), robustețea legăturii cu placa pe broker public (pauze, comenzi pierdute, ceas decalat) și reacția roiului fără să piardă acoperirea zonei.</p></div>
+      <div class="q"><h4>Ce limitări are proiectul?</h4><p>Modelul de zbor e cinematic (fără dinamică reală), vremea e uniformă pe zonă, sonarul nu intră în FDI, iar brokerul public nu are autentificare. Pe hardware real ar trebui divizor de tensiune pe ECHO și rezistențe de pull-up pe I2C.</p></div>
+    </div>
+  </section>
+
+  <!-- ===================== GLOSSARY ===================== -->
+  <section id="dict" class="phase exq">
+    <div class="phase-head"><span class="letter">Ω</span><div><h2>Dicționar de termeni</h2><p>Toți termenii tehnici din pagină, pe scurt.</p></div></div>
+    <dl class="gloss">
+      <dt>ACK / NACK</dt><dd>confirmare / lipsă de confirmare a unui octet pe I2C</dd>
+      <dt>ADC</dt><dd>convertor analog-digital: tensiune → număr (0–4095 pe ESP32)</dd>
+      <dt>Baud</dt><dd>viteza unei legături seriale, în simboluri (aici biți) pe secundă</dd>
+      <dt>Big-endian</dt><dd>numărul pe mai mulți octeți e scris cu octetul cel mai mare primul</dd>
+      <dt>Broker</dt><dd>serverul MQTT care primește și distribuie mesajele</dd>
+      <dt>Callback</dt><dd>funcție apelată automat când se întâmplă ceva (ex. sosește un mesaj)</dd>
+      <dt>Checksum</dt><dd>sumă de control simplă (aici XOR) pentru a detecta erori de transmisie</dd>
+      <dt>Cinematic (model)</dt><dd>calculează direct viteza și poziția, fără forțe</dd>
+      <dt>CRC-8</dt><dd>sumă de control polinomială pe 8 biți, mai puternică decât XOR</dd>
+      <dt>CS</dt><dd>Chip Select: firul care alege cu ce cip vorbește SPI</dd>
+      <dt>CUSUM</dt><dd>sumă cumulativă: detectează abateri mici dar persistente</dd>
+      <dt>Dead-reckoning</dt><dd>estimarea poziției din viteză și timp, fără GPS</dd>
+      <dt>Docker</dt><dd>rulează programe în containere izolate (aici Mosquitto)</dd>
+      <dt>Dropout</dt><dd>senzorul sau legătura nu mai dau date</dd>
+      <dt>FDI</dt><dd>Fault Detection and Isolation: detectarea defectului și a senzorului vinovat</dd>
+      <dt>Firmware</dt><dd>programul care rulează pe microcontroler (sketch.ino)</dd>
+      <dt>FOV</dt><dd>câmpul vizual al camerei (cerc de 10 m rază)</dd>
+      <dt>FreeRTOS</dt><dd>sistemul de operare în timp real de pe ESP32</dd>
+      <dt>Full-duplex</dt><dd>trimite și primește în același timp (SPI)</dd>
+      <dt>Gating</dt><dd>oprirea actualizării referințelor când reziduul e prea mare</dd>
+      <dt>GPIO</dt><dd>pin de uz general al microcontrolerului (intrare / ieșire)</dd>
+      <dt>HDOP</dt><dd>cât de bine sunt așezați sateliții; mic = precis</dd>
+      <dt>HIL</dt><dd>Hardware-in-the-Loop: cod real, fenomene fizice simulate</dd>
+      <dt>Histereză</dt><dd>întârziere intenționată la schimbarea înapoi a stării, ca să nu „pâlpâie”</dd>
+      <dt>I2C</dt><dd>magistrală cu 2 fire (SDA, SCL), mai multe dispozitive cu adrese</dd>
+      <dt>JSON</dt><dd>format text „nume: valoare” pentru mesaje</dd>
+      <dt>Keepalive</dt><dd>intervalul în care clientul MQTT trebuie să dea semn de viață</dd>
+      <dt>Last Will</dt><dd>mesaj publicat de broker în numele unui client dispărut</dd>
+      <dt>Lawnmower</dt><dd>parcurgere șerpuită a zonei, ca la tunsul ierbii</dd>
+      <dt>MISO / MOSI</dt><dd>datele SPI: de la cip la ESP32 / de la ESP32 la cip</dd>
+      <dt>Mosquitto</dt><dd>broker MQTT gratuit, folosit local</dd>
+      <dt>NMEA</dt><dd>formatul text standard al GPS-urilor ($…*HH)</dd>
+      <dt>Polling</dt><dd>întrebarea periodică a serverului „ce e nou?”</dd>
+      <dt>QoS</dt><dd>nivelul de garanție a livrării în MQTT (0, 1, 2)</dd>
+      <dt>Registru</dt><dd>locație numerotată de memorie într-un cip</dd>
+      <dt>Reziduu</dt><dd>măsurat − estimat; mic la un senzor sănătos</dd>
+      <dt>Retain</dt><dd>brokerul păstrează ultimul mesaj al unui topic</dd>
+      <dt>RTB</dt><dd>Return To Base: întoarcere la bază</dd>
+      <dt>SAR</dt><dd>Search And Rescue: căutare și salvare</dd>
+      <dt>Seed (sămânță)</dt><dd>numărul de pornire al generatorului aleator: aceeași sămânță, aceleași rezultate</dd>
+      <dt>Semnătură (matrice)</dt><dd>tabel cu reziduurile afectate de fiecare senzor</dd>
+      <dt>σ (sigma)</dt><dd>abaterea standard: mărimea tipică a zgomotului</dd>
+      <dt>SPI</dt><dd>magistrală rapidă cu 4 fire (SCK, MOSI, MISO, CS)</dd>
+      <dt>SSE</dt><dd>suma pătratelor erorilor: cât de prost se potrivește un model</dd>
+      <dt>Thread</dt><dd>fir de execuție paralel în același program</dd>
+      <dt>Topic</dt><dd>adresa text a unui mesaj MQTT, cu niveluri separate de /</dd>
+      <dt>UART</dt><dd>comunicație serială asincronă cu TX și RX</dd>
+      <dt>VCD</dt><dd>fișier cu forme de undă înregistrate de analizorul logic</dd>
+      <dt>Waypoint</dt><dd>punct de trecere pe traseu</dd>
+      <dt>Wildcard</dt><dd><code>+</code> = un nivel oarecare, <code>#</code> = orice de aici încolo</dd>
+      <dt>XOR</dt><dd>„sau exclusiv”: 1 dacă biții diferă, 0 dacă sunt egali</dd>
+      <dt>z (scor)</dt><dd>reziduul împărțit la σ</dd>
+    </dl>
+  </section>
+</div>

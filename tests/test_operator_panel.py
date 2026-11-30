@@ -162,6 +162,24 @@ def test_runner_rejects_unknown_scenarios_and_speeds(cfg):
     assert "06c_thermal_stuck" in ids and not any(i.startswith("11_") for i in ids)
 
 
+def test_runner_rejects_too_few_drones_for_the_scenario(cfg):
+    """08_multi_drone has a fault on D5: with 4 drones the simulator crashed (KeyError: 'D5')."""
+    from operator_panel.runner import ProcessLog, SimRunner, list_scenarios
+    need = {s["id"]: s["min_drones"] for s in list_scenarios()}
+    assert need["08_multi_drone"] == 5 and need["01_no_faults"] == 0
+    r = SimRunner(cfg, ProcessLog())
+    with pytest.raises(ValueError, match="at least 5"):
+        r.start(4, 5, True, "08_multi_drone")
+    assert not r.procs and not r.running()
+
+
+def test_swarm_rejects_fault_on_missing_drone(cfg):
+    from drone_sim.swarm_sim import SwarmSim
+    sim = SwarmSim(cfg, 2)
+    with pytest.raises(ValueError, match="D5"):
+        sim.schedule_faults([{"drone_id": "D5", "sensor": "baro", "type": "bias", "t_start": 10}])
+
+
 def test_public_broker_forces_real_time_speed(cfg):
     """At 5× on the public broker, W1's (real-time) messages exceeded the dispatcher's link
     timeout: W1 stayed at base, with the link FAULTY (D-83)."""
@@ -178,3 +196,74 @@ def test_public_broker_forces_real_time_speed(cfg):
     local.runner.start = lambda **kw: started.update(kw)
     local.sim_start({"n": 3, "speed": 5})
     assert started["speed"] == 5.0
+
+
+def test_public_broker_tolerates_board_pauses(cfg):
+    """The board on wokwi.com freezes for up to ~10 s when its browser tab is throttled (no message lost,
+    its clock stopped too). On the public broker the link timeout matches the broker's own Last Will
+    delay (1.5 × keepalive); on the local broker it stays short."""
+    from operator_panel.server import Panel
+    rate = cfg["telemetry"]["rate_hz"]
+    public = Panel(cfg, mode="public").cfg["fdi"]["timeout"]["missing_msgs"] / rate
+    local = Panel(cfg, mode="local").cfg["fdi"]["timeout"]["missing_msgs"] / rate
+    assert public == 1.5 * cfg["mqtt"]["keepalive_s"] and public > 10.3
+    assert local == cfg["fdi"]["timeout"]["missing_msgs"] / rate
+
+
+def test_offline_wokwi_board_stays_listed(cfg):
+    """The Wokwi board is listed even when only its retained `offline` status is known (it has sent no
+    telemetry yet): at its base, as not seen. Once it has reported, it keeps its last known position.
+    Python drones known only from a stale retained status are not listed."""
+    from common.config import mqtt_prefix
+    tp = Topics(mqtt_prefix(cfg))
+    st = PanelState(cfg, tp)
+    st.on_message(tp.status("W1"), b"offline")
+    st.on_message(tp.status("D7"), b"offline")
+    w = st.snapshot()["drones"]
+    assert set(w) == {"W1"}
+    assert w["W1"]["online"] is False and w["W1"]["seen"] is False
+    assert w["W1"]["base"] == cfg["wokwi"]["base_xy_m"]
+    st.on_message(tp.status("W1"), b"online")
+    st.on_message(tp.telemetry("W1"), json.dumps({"drone_id": "W1", "t": 5.0, "seq": 1, "mode": "SEARCH",
+                                                  "gps": {"x": 40.0, "y": 12.0}}).encode())
+    st.on_message(tp.status("W1"), b"offline")
+    w = st.snapshot()["drones"]["W1"]
+    assert w["online"] is False and w["seen"] is True
+    assert w["reported"] == [40.0, 12.0] and w["base"] is None
+
+
+def test_sensor_history_for_board_without_truth():
+    """The Wokwi board is not in the Python simulator's ground truth: its charts come from its own
+    telemetry (no true altitude, no GPS error). A simulator restart does not wipe them, a board restart does."""
+    from operator_panel.live import SensorHistory
+    h = SensorHistory()
+
+    def tel(did, t, alt=30.0):
+        return {"drone_id": did, "t": t, "gps": {"x": 1.0, "y": 2.0, "alt_m": alt}, "baro": {"alt_m": alt - 1},
+                "thermal": {"t_max": 20.0, "t_mean": 18.0}, "battery_pct": 99.0}
+
+    h.truth({"t": 1.0, "drones": {"D1": {"x": 0, "y": 0, "z": 0, "faults": []}}})
+    for t in (1.0, 1.5, 2.0):
+        h.telemetry("W1", tel("W1", t))
+    pts = h.get("W1")
+    assert [p["t"] for p in pts] == [1.0, 1.5, 2.0]
+    assert pts[0]["gps_alt"] == 30.0 and pts[0]["baro_alt"] == 29.0 and pts[0]["z"] is None and pts[0]["gps_err"] is None
+    h.truth({"t": 50.0, "drones": {"D1": {"x": 0, "y": 0, "z": 0, "faults": []}}})
+    h.truth({"t": 0.5, "drones": {"D1": {"x": 0, "y": 0, "z": 0, "faults": []}}})   # simulator restarted
+    assert len(h.get("W1")) == 3 and len(h.get("D1")) == 1
+    h.telemetry("W1", tel("W1", 0.5))                                          # board restarted
+    assert [p["t"] for p in h.get("W1")] == [0.5]
+    assert h.get("D1") and h.get("D1")[0]["t"] == 0.5
+
+
+def test_world_without_drones_holds_operator_victims(cfg):
+    """With only the Wokwi node, the simulator runs with 0 drones as the world: it keeps the scenario's
+    victims, accepts the ones placed from the panel and reports them in the ground truth."""
+    sim = SwarmSim(cfg, 0, SimClock(cfg["sim"]["dt_s"], fast=True))
+    assert sim.drones == {}
+    n0 = len(sim.truth()["victims"])
+    assert n0 == cfg["scenario"]["n_victims"]
+    sim.submit_victim_cmd({"cmd": "add", "x": 120.0, "y": 80.0, "temp_c": 34.0})
+    sim.run(1.0)
+    vs = sim.truth()["victims"]
+    assert len(vs) == n0 + 1 and any(v["x"] == 120.0 and v["y"] == 80.0 for v in vs)

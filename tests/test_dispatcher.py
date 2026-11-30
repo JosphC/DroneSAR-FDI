@@ -204,3 +204,25 @@ def test_clock_sync_with_single_python_drone_moves_the_board(cfg):
     live.handle_telemetry({**m, "drone_id": "D1", "t": 899.0, "seq": 1})
     live.handle_telemetry({**m, "drone_id": "W1", "t": 15.5, "seq": 2})
     assert [(d, c["t"]) for d, c in sent if c["cmd"] == "sync_time"] == [("W1", 899.0)]
+
+
+def test_offline_status_marks_link_lost_immediately(cfg):
+    """An explicit `offline` (Last Will or clean stop) is certain: the link is lost at once, without
+    waiting for the telemetry timeout. When telemetry resumes, the link recovers as after a timeout."""
+    from drone_sim.swarm_sim import SimOutbox
+    sim = SwarmSim(cfg, 2, SimClock(cfg["sim"]["dt_s"], fast=True))
+    disp = Dispatcher(cfg, outbox=SimOutbox(sim))
+    sim.sinks.append(disp.handle_telemetry)
+    sim.run(20.0)
+    assert disp.fdi.status("D1", "link") == "OK"
+    disp.handle_status("D1", "online")
+    disp.handle_status("D1", "offline")
+    assert disp.fdi.status("D1", "link") == "FAULTY"
+    assert disp.fdi.status("D2", "link") == "OK"
+    assert disp.coordinator.agents["D1"].retired == "link"
+    disp.handle_status("D1", "offline")                   # repeated: no new FDI change
+    assert sum(1 for _, s in disp.fdi.drones["D1"].sm["link"].history if s == "FAULTY") == 1
+    disp.handle_status("D1", "online")
+    sim.run(40.0)                                         # telemetry resumes → hysteresis → OK
+    assert disp.fdi.status("D1", "link") == "OK"
+    assert disp.coordinator.agents["D1"].retired is None
